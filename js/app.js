@@ -179,11 +179,11 @@
   const steps = t => t.split('\n').map(x => `<li>${maths(x)}</li>`).join('');
   /* Line art for each subject, drawn in white on its colour */
   const ART = {
-    la: () => { let s = ''; for (let i = -6; i < 14; i++) s += `<path d="M${i * 34} 200L${i * 34 + 90} 0M0 ${i * 26 + 20}L320 ${i * 26 - 20}"/>`; return `<g opacity=".28">${s}</g><g stroke-width="5"><path d="M110 150L236 58M218 58h19v19M110 150l104 -13M200 126l15 11l-12 13"/></g>`; },
+    la: () => { let s = ''; for (let i = -16; i < 14; i++) s += `<path d="M${i * 34} 200L${i * 34 + 90} 0M-320 ${i * 26 + 60}L320 ${i * 26 - 20}"/>`; return `<g opacity=".28">${s}</g><g stroke-width="5"><path d="M110 150L236 58M218 58h19v19M110 150l104 -13M200 126l15 11l-12 13"/></g>`; },
     ps: () => { const c = (m, w, h) => `<path d="M0 170${Array.from({ length: 41 }, (_, i) => `L${i * 8} ${(170 - h * Math.exp(-(((i * 8 - m) / w) ** 2))).toFixed(1)}`).join('')}"/>`; return `<g opacity=".4">${c(105, 70, 60)}${c(150, 58, 84)}${c(235, 40, 105)}</g><g stroke-width="5">${c(195, 48, 130)}</g>`; },
     ml: () => { const L = [[60, [50, 100, 150]], [160, [44, 81, 119, 156]], [260, [75, 125]]]; let s = '', d = ''; L.forEach(([x, ys], i) => ys.forEach(y => { d += `<circle cx="${x}" cy="${y}" r="11"/>`; if (L[i + 1]) L[i + 1][1].forEach(z => { s += `<path d="M${x + 11} ${y}L${L[i + 1][0] - 11} ${z}"/>`; }); })); return `<g opacity=".4">${s}</g><g stroke-width="5">${d}</g>`; },
   };
-  const art = b => `<svg class="art" viewBox="0 0 320 200" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">${ART[b]()}</svg>`;
+  const art = b => `<svg class="art" viewBox="0 0 320 200" preserveAspectRatio="${b === 'ps' ? 'none' : 'xMaxYMid meet'}" aria-hidden="true">${ART[b]()}</svg>`;
 
   /* ---------- home ---------- */
   const trail = (...steps) => `<nav class="crumb" aria-label="You are here">${steps.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`;
