@@ -414,22 +414,29 @@
   }
 
   /* ---------- progress ---------- */
+  /* Ring with the same colours as the bars: correct, incorrect, answer viewed. */
+  function ring(t, n) {
+    let at = 0; const seg = ['c', 'w', 'r'].map(k => { const p = 100 * t[k] / n, x = p ? `<circle class="${k}" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${p} 100" stroke-dashoffset="${-at}"/>` : ''; at += p; return x; }).join('');
+    return `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>${seg}</svg><p><b>${t.c + t.w + t.r}</b>of ${n} done</p></div>`;
+  }
+  let ptab = '';
   function progress() {
-    const t = tally(ALL), tried = t.c + t.w, flags = Object.keys(P.flag).length, acc = s => Math.round(100 * s.c / (s.c + s.w));
+    const acc = s => Math.round(100 * s.c / (s.c + s.w)), all = s => s.c + s.w + s.r, of = b => ALL.filter(q => q.b === b);
+    const t = tally(ALL), tried = t.c + t.w, flags = Object.keys(P.flag).length, start = BY_ID[nextIn(ALL.map(q => q.id)) || ALL[0].id];
     const stats = TOPS.map(p => ({ p, s: tally(p.ids.map(x => BY_ID[x])) }));
     const weak = stats.filter(({ s }) => s.c + s.w >= 4 && acc(s) < 75).sort((a, b) => acc(a.s) - acc(b.s)).slice(0, 3);
-    const any = t.c + t.w + t.r, start = BY_ID[nextIn(ALL.map(q => q.id)) || ALL[0].id];
-    main.innerHTML = `<div class="wrap stack"><section class="summary"><div class="big"><h1>Progress</h1><p><b>${t.c + t.w + t.r}</b> of ${ALL.length} done</p></div>
-        <div class="grow">${split(t, ALL.length)}${legend([['c', t.c, 'correct'], ['w', t.w, 'incorrect'], ['r', t.r, 'answer viewed'], ['n', ALL.length - t.c - t.w - t.r, 'to do']])}
-        <p class="muted">${tried ? `${acc(t)}% of your answers were correct.` : 'Your results will show here once you answer some questions.'}</p></div>
-        ${any ? '' : `<div class="acts"><a class="btn main" href="#/q/${start.id}">Start practising</a></div>`}
-        ${t.w || flags ? `<div class="acts">${t.w ? '<a class="btn main" href="#/browse?s=w">See incorrect questions</a>' : ''}${flags ? `<a class="btn" href="#/browse?s=f">See ${plural(flags, 'bookmark')}</a>` : ''}</div>` : ''}</section>
-      <section class="levels">${LEVELS.map((l, v) => { const qs = ALL.filter(q => q.lv === v), k = tally(qs), n = k.c + k.w + k.r; return `<div class="card"><h2>${l}</h2><p class="muted">${n} of ${qs.length} done${k.c + k.w ? `, ${acc(k)}% correct` : ''}</p>${split(k, qs.length)}</div>`; }).join('')}</section>
-      ${weak.length ? `<section><h2 class="sub">Topics to revise</h2><div class="weak">${weak.map(({ p, s }) => `<a class="card" data-sub="${p.b}" href="${esc(link({ b: p.b, p: p.i + 1, s: 'w' }))}"><span class="muted">${BOOKS[p.b].name}</span><strong>${esc(p.title)}</strong><span><b>${acc(s)}%</b> correct, ${s.w} to redo</span></a>`).join('')}</div></section>` : ''}
-      ${Object.keys(BOOKS).map(b => `<section><h2 class="sub">${BOOKS[b].name}</h2><div class="card scroll"><table><thead><tr><th>Topic</th><th class="wide">Results</th><th>Done</th><th>Correct</th></tr></thead><tbody>${stats.filter(x => x.p.b === b).map(({ p, s }) => {
-        const n = s.c + s.w + s.r;
-        return `<tr><th><a href="#/q/${nextIn(p.ids) || p.ids[0]}">${esc(p.title)}</a></th><td class="wide">${split(s, p.ids.length)}</td><td>${n} / ${p.ids.length}</td><td>${s.c + s.w ? acc(s) + '%' : '–'}</td></tr>`;
-      }).join('')}</tbody></table></div></section>`).join('')}
+    const tab = ptab || BY_ID[P.last]?.b || Object.keys(BOOKS).find(b => all(tally(of(b)))) || 'la';
+    const fact = (k, n, w, href) => `<${href ? `a href="${href}"` : 'div'} class="fact"><b>${n}</b><span class="k ${k}">${w}</span></${href ? 'a' : 'div'}>`;
+    main.innerHTML = `<div class="wrap prog"><h1>Progress</h1>
+      <section class="card over">${ring(t, ALL.length)}
+        <div class="facts"><p class="lead2">${tried ? `<b>${acc(t)}%</b> of your answers were correct` : 'Answer a few questions and your results will show here.'}</p>
+          <div class="frow">${fact('c', t.c, 'correct', t.c ? '#/browse?s=c' : '')}${fact('w', t.w, 'incorrect', t.w ? '#/browse?s=w' : '')}${fact('r', t.r, 'answer viewed', t.r ? '#/browse?s=r' : '')}${fact('f', flags, flags === 1 ? 'bookmark' : 'bookmarks', flags ? '#/browse?s=f' : '')}</div>
+          ${t.w ? '<a class="btn main" href="#/browse?s=w">Redo incorrect questions</a>' : `<a class="btn main" href="#/q/${start.id}">${all(t) ? 'Keep practising' : 'Start practising'}</a>`}</div>
+        <div class="lvls"><h2>By level</h2>${LEVELS.map((l, v) => { const qs = ALL.filter(q => q.lv === v), k = tally(qs); return `<div><p><b>${l}</b><span>${all(k)} of ${qs.length}</span></p>${split(k, qs.length)}</div>`; }).join('')}</div></section>
+      ${weak.length ? `<section><h2 class="sub">Work on these next</h2><div class="weak">${weak.map(({ p, s }) => `<a data-sub="${p.b}" href="${esc(link({ b: p.b, p: p.i + 1, s: 'w' }))}"><span>${BOOKS[p.b].name}</span><strong>${esc(p.title)}</strong><span class="wk"><b>${acc(s)}%</b> correct<i>${s.w} to redo</i></span></a>`).join('')}</div></section>` : ''}
+      <section><div class="phead"><h2 class="sub">Topics</h2><div class="seg" role="group" aria-label="Subject">${Object.keys(BOOKS).map(b => `<button type="button" data-act="ptab" data-b="${b}" aria-pressed="${b === tab}">${BOOKS[b].short}</button>`).join('')}</div></div>
+        <div class="card tops" data-sub="${tab}">${stats.filter(x => x.p.b === tab).map(({ p, s }) => `<a href="#/q/${nextIn(p.ids) || p.ids[0]}"><span class="tno">${p.i + 1}</span><span class="tname">${esc(p.title)}</span>${split(s, p.ids.length)}<span class="num">${all(s)} of ${p.ids.length}</span><span class="num pc${s.c + s.w ? '' : ' idle'}">${s.c + s.w ? `${acc(s)}% correct` : all(s) ? 'Only viewed' : 'Not started'}</span></a>`).join('')}</div></section>
+      ${P.tests.length ? `<section><h2 class="sub">Mock tests</h2><div class="card tops tests">${P.tests.slice(0, 5).map((x, k) => { const pc = Math.max(0, Math.round(100 * x.score / x.max)); return `<a href="#/test/result/${k}"><span class="tname">${new Date(x.at).toLocaleDateString([], { day: 'numeric', month: 'short' })}</span><span class="split" aria-hidden="true"><i class="t" style="width:${pc}%"></i></span><span class="num">${x.score} of ${x.max} marks</span><span class="num pc">${pc}%</span></a>`; }).join('')}</div></section>` : ''}
       <p class="muted">Progress is saved in this browser only. <button class="link" data-act="reset">Reset progress</button></p></div>`;
   }
   function missing() { main.innerHTML = '<div class="wrap"><div class="head"><h1>Page not found</h1></div><a class="btn" href="#/">Go to Home</a></div>'; }
@@ -501,6 +508,7 @@
     books: () => { const w = $('#workbooks'); w.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); $('.books .btn', w).focus({ preventScroll: true }); },
     install: async () => { if (!installer) return; installer.prompt(); await installer.userChoice; installer = null; $('#install').hidden = true; },
     offline: saveOffline,
+    ptab: el => { ptab = el.dataset.b; const y = scrollY; progress(); scrollTo(0, y); $(`[data-b=${ptab}]`).focus({ preventScroll: true }); },
     show: () => { P.done[cur.id] = { s: 'r', a: '' }; keep(); drawPractice(); say(cur.bad || `The answer is ${answerText(cur)}.`); },
     retry: () => { delete P.done[cur.id]; draft = ''; keep(); drawPractice(); },
     tflag: () => { T.flag[cur.id] ? delete T.flag[cur.id] : T.flag[cur.id] = 1; keepTest(); run(); },
