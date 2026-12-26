@@ -114,9 +114,9 @@
       return out;
     }, []);
   }
-  async function reflow(el, q, y0, w, h, min = 0.36) {
+  async function reflow(el, q, y0, w, h) {
     const box = el.parentElement, room = box.classList.contains('opt') ? box.clientWidth - 72 : box.clientWidth, u = 0.42;
-    if (!room || (box.closest('.fit') || box).clientWidth / q.s[0] >= min) return;
+    if (!room || (box.closest('.fit') || box).clientWidth / q.s[0] >= 0.36) return;
     const src = pic(q); let bands;
     try { bands = segment(await picture(src), y0, w, h); } catch { return; } // e.g. opened as a local file
     if (!el.isConnected) return;
@@ -191,20 +191,15 @@
   /* One bar split into correct, incorrect and viewed; the rest is still to do. */
   const split = (t, n) => `<span class="split" aria-hidden="true">${['c', 'w', 'r'].map(k => t[k] ? `<i class="${k}" style="width:${100 * t[k] / n}%"></i>` : '').join('')}</span>`;
   const legend = rows => `<ul class="legend">${rows.map(([k, n, w]) => `<li class="k ${k}"><b>${n}</b> ${w}</li>`).join('')}</ul>`;
-  const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>';
   function home() {
-    const done = Object.keys(P.done).length, here = BY_ID[P.last]?.topic;
-    const next = BY_ID[(done && here && nextIn(here.ids)) || nextIn(ALL.map(q => q.id)) || ALL[0].id];
-    const q = next, count = b => ALL.filter(x => x.b === b);
-    main.innerHTML = `<section class="hello"><div class="wrap"><div class="intro"><h1>GATE DA practice workbook</h1>
+    // On phones only one subject starts open: the one used last.
+    const last = BY_ID[P.last]?.b || 'la', count = b => ALL.filter(x => x.b === b);
+    main.innerHTML = `<section class="hello"><div class="wrap"><h1>GATE DA practice workbook</h1>
         <p>${ALL.length} questions in topic order, from easy to hard. Every one has a step-by-step solution.</p>
-        <div class="acts"><a class="btn" href="#/test">Mock test</a><button class="btn" data-act="books">PDF workbooks</button></div></div>
-        <a class="resume" href="#/q/${q.id}" data-sub="${q.b}" aria-label="${done ? 'Continue' : 'Start here'}: ${esc(q.topic.title)}, question ${q.no} of ${q.topic.ids.length}"><span class="rtop"><strong>${esc(q.topic.title)}</strong><span>Question ${q.no} of ${q.topic.ids.length}</span></span>
-          <span class="peek" data-id="${q.id}" style="--u:min(.03rem, 100cqw / ${q.s[0]})">${crop(q, q.s[0], q.s[1], 0)}</span>
-          <span class="rgo">${done ? 'Continue' : 'Start here'}${ARROW}</span></a></div></section>
+        <button class="btn" data-act="books">Get the PDF workbooks</button></div></section>
       <div class="wrap"><h2 class="sec">Pick a topic</h2>
       <div class="subjects">${Object.keys(BOOKS).map(b => {
-        const n = count(b).length, d = doneIn(count(b).map(x => x.id)), open = done ? next.b === b : b === 'la';
+        const n = count(b).length, d = doneIn(count(b).map(x => x.id)), open = b === last;
         return `<section class="subject${open ? ' open' : ''}" data-sub="${b}"><div class="shead">${art(b)}<h3>${BOOKS[b].name}</h3><p>${d} of ${n} done</p>${meter(d, n)}<button class="fold" data-act="fold" aria-expanded="${open}" aria-label="Topics in ${BOOKS[b].name}"></button></div>
           <ol>${topicsOf(b).map(t => { const k = doneIn(t.ids), m = t.ids.length; return `<li><a href="#/q/${nextIn(t.ids) || t.ids[0]}"><span class="tno">${t.i + 1}</span><span class="tname">${esc(t.title)}</span><span class="num${k === m ? ' full' : k ? ' some' : ''}">${k}/${m}</span>${meter(k, m)}</a></li>`; }).join('')}</ol></section>`;
       }).join('')}</div>
@@ -213,7 +208,6 @@
         <ul class="books">${Object.keys(BOOKS).map(b => `<li data-sub="${b}"><a class="cover" href="${pdf(b)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="assets/books/${b}-back.webp" alt="" loading="lazy"><img src="assets/books/${b}-front.webp" alt="" loading="lazy"></a>
           <div><h3>${BOOKS[b].name}</h3><p class="muted">${count(b).length} questions, ${BOOKS[b].pages} pages, ${BOOKS[b].size}</p><div class="acts"><a class="btn" href="${pdf(b)}" target="_blank" rel="noopener" aria-label="Open the ${BOOKS[b].name} PDF">Open PDF</a><a class="btn quiet" href="${pdf(b)}" download aria-label="Download the ${BOOKS[b].name} PDF">Download</a></div></div></li>`).join('')}</ul></section>
       <section class="card take"><div><h2>Practise without internet</h2><p class="muted" id="offmsg">Save every question on this device. It needs about 16 MB.</p></div><div class="acts"><button class="btn" data-act="install" id="install"${installer ? '' : ' hidden'}>Install as an app</button><button class="btn" data-act="offline" id="offline">Save for offline</button></div></section></div>`;
-    watch();
   }
 
   /* ---------- all questions ----------
@@ -265,7 +259,7 @@
   /* Question previews: on narrow screens, re-wrap the text once a preview comes into view. */
   function watch() {
     peeks?.disconnect();
-    peeks = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; peeks.unobserve(e.target); const q = BY_ID[e.target.dataset.id], big = e.target.closest('.resume'), h = big ? q.s[1] : Math.min(q.s[1], 260); reflow($('.crop', e.target), q, 0, q.s[0], h, big ? 0.42 : 0.36).then(() => e.target.classList.toggle('long', e.target.scrollHeight > e.target.clientHeight + 4 || q.s[1] > h)); }), { rootMargin: '300px' });
+    peeks = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; peeks.unobserve(e.target); const q = BY_ID[e.target.dataset.id], h = Math.min(q.s[1], 260); reflow($('.crop', e.target), q, 0, q.s[0], h).then(() => e.target.classList.toggle('long', e.target.scrollHeight > e.target.clientHeight + 4 || q.s[1] > h)); }), { rootMargin: '300px' });
     document.querySelectorAll('.peek').forEach(e => peeks.observe(e));
   }
 
