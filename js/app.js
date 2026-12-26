@@ -194,7 +194,6 @@
   const meter = (d, n) => `<span class="meter" aria-hidden="true"><i style="width:${100 * d / n}%"></i></span>`;
   /* One bar split into correct, incorrect and viewed; the rest is still to do. */
   const split = (t, n) => `<span class="split" aria-hidden="true">${['c', 'w', 'r'].map(k => t[k] ? `<i class="${k}" style="width:${100 * t[k] / n}%"></i>` : '').join('')}</span>`;
-  const legend = rows => `<ul class="legend">${rows.map(([k, n, w]) => `<li class="k ${k}"><b>${n}</b> ${w}</li>`).join('')}</ul>`;
   /* One dot per question, 20 to a column, in study order. Answered questions are bright. */
   function dots() {
     const d = {}; ALL.forEach((q, i) => { const k = q.b + (P.done[q.id] ? ' on' : ''); d[k] = (d[k] || '') + `M${Math.floor(i / 20) * 14 + 7} ${i % 20 * 14 + 7}h0`; });
@@ -339,31 +338,40 @@
   check.sync = () => { const b = $('[data-act=check]'); if (b) b.disabled = !valid(cur, draft); };
 
   /* ---------- mock test ---------- */
+  const SIZES = [[10, 20, 'Quick'], [20, 45, 'Short'], [30, 60, 'Half length'], [65, 180, 'Full length']]; // questions, minutes, name
+  const testRows = list => list.map((x, k) => { const pc = Math.max(0, Math.round(100 * x.score / x.max)); return `<a href="#/test/result/${k}"><span class="tname">${new Date(x.at).toLocaleDateString([], { day: 'numeric', month: 'short' })}</span><span class="split" aria-hidden="true"><i class="t" style="width:${pc}%"></i></span><span class="num">${x.score} of ${x.max} marks</span><span class="num pc">${pc}%</span></a>`; }).join('');
   function setup() {
     if (T) return location.replace('#/test/run');
-    const hist = P.tests.length ? `<section class="card"><div class="scroll"><table><thead><tr><th>Past tests</th><th>Questions</th><th>Correct</th><th>Score</th></tr></thead><tbody>${P.tests.map((t, i) => `<tr><th><a href="#/test/result/${i}">${new Date(t.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</a></th><td>${t.ids.length}</td><td>${t.correct}</td><td>${t.score} / ${t.max}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-    const radio = (name, vals, on, f) => vals.map(v => `<label><input type="radio" name="${name}" value="${v}"${v === on ? ' checked' : ''}><span>${f(v)}</span></label>`).join('');
-    main.innerHTML = `<div class="wrap"><div class="head"><h1>Mock test</h1></div><div class="two"><form class="card panel" id="setup">
-      <fieldset><legend>Workbooks</legend><div class="picks">${Object.keys(BOOKS).map(b => `<label><input type="checkbox" name="b" value="${b}" checked><span>${BOOKS[b].name}</span></label>`).join('')}</div></fieldset>
-      <fieldset><legend>Questions</legend><div class="picks">${radio('n', [10, 20, 30, 65], 20, v => v)}</div></fieldset>
-      <fieldset><legend>Time limit</legend><div class="picks">${radio('m', [20, 45, 60, 180], 45, v => `${v} min`)}</div></fieldset>
-      <p class="err" id="err" role="alert" hidden>Choose at least one workbook.</p><button class="btn main" id="go">Start test</button></form>
-      <div class="aside"><section class="card pad"><h2>How marking works</h2><ul class="rules"><li><b>MCQ</b>One correct option. A wrong answer loses a third of the marks.</li><li><b>MSQ</b>One or more correct options. You need all of them. Nothing is lost for a wrong answer.</li><li><b>NAT</b>Type a number. Nothing is lost for a wrong answer.</li></ul><p class="muted">Questions are picked at random. The Linear Algebra and Probability workbooks don’t list marks, so those questions count for 1 mark each.</p></section>${hist}</div></div></div>`;
+    main.innerHTML = `<div class="wrap prog"><h1>Mock test</h1>
+      <form id="setup" class="build"><div class="card pad">
+        <fieldset><legend>Questions</legend><div class="sizes">${SIZES.map(([n, m, name]) => `<label><input type="radio" name="n" value="${n}"${n === 20 ? ' checked' : ''}><span><i>${name}</i><b>${n}</b></span></label>`).join('')}</div></fieldset>
+        <fieldset><legend>Time limit</legend><div class="picks">${SIZES.map(([, m]) => `<label><input type="radio" name="m" value="${m}"${m === 45 ? ' checked' : ''}><span>${m} min</span></label>`).join('')}</div></fieldset>
+        <fieldset><legend>Subjects</legend><div class="subs">${Object.keys(BOOKS).map(b => `<label data-sub="${b}"><input type="checkbox" name="b" value="${b}" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7.5"/></svg>${BOOKS[b].name}</span></label>`).join('')}</div></fieldset></div>
+        <div class="ticket"><h2>Your test</h2><p class="tline"><b id="tn"></b> questions in <b id="tm"></b> min</p><p id="pace"></p><ul id="mix"></ul><button class="btn main" id="go">Start test</button></div></form>
+      <section><h2 class="sub">How marking works</h2><div class="marks">
+        <div class="card"><b>MCQ</b><p>One option is correct.</p><p class="k w">Wrong answer: −⅓ of the marks</p></div>
+        <div class="card"><b>MSQ</b><p>One or more options are correct, and you need all of them.</p><p class="k c">Wrong answer: nothing lost</p></div>
+        <div class="card"><b>NAT</b><p>You type a number.</p><p class="k c">Wrong answer: nothing lost</p></div></div>
+        <p class="muted note">Questions are picked at random. Linear Algebra and Probability questions count for 1 mark each, because their workbooks don’t list marks.</p></section>
+      ${P.tests.length ? `<section><h2 class="sub">Past tests</h2><div class="card tops tests">${testRows(P.tests)}</div></section>` : ''}</div>`;
     sizeUp();
   }
-  /* Say on the button what will start. Changing the number of questions also suggests a time. */
+  /* Show what will start. Changing the number of questions also suggests a time. */
   function sizeUp(changed) {
-    const f = $('#setup'); if (changed === 'n') f.elements.m.value = { 10: 20, 20: 45, 30: 60, 65: 180 }[f.elements.n.value];
-    $('#go').textContent = `Start test: ${f.elements.n.value} questions, ${f.elements.m.value} min`;
+    const e = $('#setup').elements; if (changed === 'n') e.m.value = SIZES.find(x => x[0] === +e.n.value)[1];
+    const n = +e.n.value, m = +e.m.value, bs = [...e.b].filter(x => x.checked).map(x => x.value), sec = Math.round(m * 60 / n);
+    $('#tn').textContent = n; $('#tm').textContent = m; $('#pace').textContent = `About ${Math.floor(sec / 60)} min${sec % 60 ? ` ${sec % 60} s` : ''} for each question`;
+    $('#mix').innerHTML = bs.map((b, i) => `<li data-sub="${b}"><span>${BOOKS[b].name}</span><b>${Math.floor(n / bs.length) + (i < n % bs.length)}</b></li>`).join('');
+    $('#go').disabled = !bs.length; $('#go').textContent = bs.length ? 'Start test' : 'Choose a subject';
   }
   function startTest(fd) {
-    const bs = fd.getAll('b'); if (!bs.length) { $('#err').hidden = false; return; }
+    const bs = fd.getAll('b'); if (!bs.length) return;
     const n = +fd.get('n');
     const shuffle = a => { for (let i = a.length; i > 1;) { const j = Math.floor(Math.random() * i--); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const pools = bs.map(b => shuffle(ALL.filter(q => q.b === b && !q.r && !q.bad))); // q.bad: misprinted in the source PDF
     const ids = []; for (let i = 0; ids.length < n; i++) ids.push(pools[i % pools.length].pop().id);
     ids.sort((a, b) => bs.indexOf(BY_ID[a].b) - bs.indexOf(BY_ID[b].b));
-    T = { ids, i: 0, resp: {}, flag: {}, end: Date.now() + fd.get('m') * 6e4 }; keepTest(); location.hash = '#/test/run';
+    T = { ids, i: 0, resp: {}, flag: {}, start: Date.now(), end: Date.now() + fd.get('m') * 6e4 }; keepTest(); location.hash = '#/test/run';
   }
   let timer;
   function run() {
@@ -396,29 +404,30 @@
       const ok = correct(q, r); if (ok) { got += q.m; right++; } else if (q.t === 'MCQ') got -= q.m / 3;
       P.done[id] = { s: ok ? 'c' : 'w', a: r };
     }
-    P.tests.unshift({ at: Date.now(), ids: T.ids, resp: T.resp, score: +got.toFixed(2), max, correct: right }); P.tests.length = Math.min(P.tests.length, 20);
+    P.tests.unshift({ at: Date.now(), ids: T.ids, resp: T.resp, score: +got.toFixed(2), max, correct: right, took: T.start && Math.min(Date.now(), T.end) - T.start }); P.tests.length = Math.min(P.tests.length, 20);
     T = null; keepTest(); keep(); location.hash = '#/test/result/0';
   }
   function result(i) {
     const t = P.tests[i]; if (!t) return missing();
     const st = id => !valid(BY_ID[id], t.resp[id]) ? '' : correct(BY_ID[id], t.resp[id]) ? 'c' : 'w';
     const wrong = t.ids.filter(id => st(id) === 'w'), right = t.ids.filter(id => st(id) === 'c').length, n = t.ids.length, tried = right + wrong.length;
-    main.innerHTML = `<div class="wrap stack">${trail(['Mock test', '#/test'], ['Test result'])}
-      <section class="summary"><div class="big"><h1>Your score</h1><p><b>${t.score}</b> out of ${t.max}</p></div>
-        <div class="grow">${split({ c: right, w: wrong.length }, n)}${legend([['c', right, 'correct'], ['w', wrong.length, 'incorrect'], ['n', n - tried, 'not answered']])}
-        <p class="muted">${tried ? `${Math.round(100 * right / tried)}% of your answers were correct.` : 'You did not answer any question.'}</p></div>
-        <div class="acts">${wrong.length ? `<a class="btn main" href="${qhref(wrong[0], i)}">Review mistakes</a>` : ''}<a class="btn" href="#/test">Take another test</a></div></section>
-      <section class="card">${Object.keys(BOOKS).filter(b => t.ids.some(id => BY_ID[id].b === b)).map(b => { const mine = t.ids.filter(id => BY_ID[id].b === b);
-        return `<div class="rsub"><div><h2>${BOOKS[b].name}</h2><p class="muted">${mine.filter(id => st(id) === 'c').length} of ${mine.length} correct</p></div><div class="rev">${mine.map(id => { const k = t.ids.indexOf(id) + 1; return `<a class="bub big ${st(id)}" href="${qhref(id, i)}" aria-label="Test question ${k}, ${STATUS[st(id) || 'new']}">${k}</a>`; }).join('')}</div></div>`; }).join('')}</section>
-      <p class="muted">Choose a number to see the question and its answer.</p></div>`;
+    const pc = Math.max(0, Math.round(100 * t.score / t.max)), mins = Math.round(t.took / 6e4);
+    main.innerHTML = `<div class="wrap prog">${trail(['Mock test', '#/test'], ['Test result'])}<h1>Your result</h1>
+      <section class="card over">${ring({ c: right, w: wrong.length, r: 0 }, n, t.score, `of ${t.max} marks`)}
+        <div class="facts"><p class="lead2">${tried ? `<b>${Math.round(100 * right / tried)}%</b> of your answers were correct` : 'You did not answer any question.'}</p>
+          <div class="frow">${fact('c', right, 'correct')}${fact('w', wrong.length, 'incorrect')}${fact('n', n - tried, 'not answered')}${t.took ? fact('t', mins ? `${mins} min` : '&lt; 1 min', 'time used') : fact('t', `${pc}%`, 'of all marks')}</div>
+          <div class="acts">${wrong.length ? `<a class="btn main" href="${qhref(wrong[0], i)}">Review mistakes</a>` : ''}<a class="btn" href="#/test">New test</a></div></div>
+        <div class="lvls"><h2>By subject</h2>${Object.keys(BOOKS).map(b => { const mine = t.ids.filter(id => BY_ID[id].b === b), k = { c: mine.filter(id => st(id) === 'c').length, w: mine.filter(id => st(id) === 'w').length }; return mine.length ? `<div><p><b>${BOOKS[b].name}</b><span>${k.c} of ${mine.length} correct</span></p>${split(k, mine.length)}</div>` : ''; }).join('')}</div></section>
+      <section><h2 class="sub">Go through your answers</h2><div class="card">${Object.keys(BOOKS).filter(b => t.ids.some(id => BY_ID[id].b === b)).map(b => `<div class="rsub"><h3>${BOOKS[b].name}</h3><div class="rev">${t.ids.map((id, k) => BY_ID[id].b === b ? `<a class="bub big ${st(id)}" href="${qhref(id, i)}" aria-label="Test question ${k + 1}, ${st(id) ? STATUS[st(id)] : 'Not answered'}">${k + 1}</a>` : '').join('')}</div></div>`).join('')}</div></section></div>`;
   }
 
   /* ---------- progress ---------- */
   /* Ring with the same colours as the bars: correct, incorrect, answer viewed. */
-  function ring(t, n) {
+  function ring(t, n, big = t.c + t.w + t.r, small = `of ${n} done`) {
     let at = 0; const seg = ['c', 'w', 'r'].map(k => { const p = 100 * t[k] / n, x = p ? `<circle class="${k}" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${p} 100" stroke-dashoffset="${-at}"/>` : ''; at += p; return x; }).join('');
-    return `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>${seg}</svg><p><b>${t.c + t.w + t.r}</b>of ${n} done</p></div>`;
+    return `<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/>${seg}</svg><p><b>${big}</b>${small}</p></div>`;
   }
+  const fact = (k, n, w, href) => `<${href ? `a href="${href}"` : 'div'} class="fact"><b>${n}</b><span class="k ${k}">${w}</span></${href ? 'a' : 'div'}>`;
   let ptab = '';
   function progress() {
     const acc = s => Math.round(100 * s.c / (s.c + s.w)), all = s => s.c + s.w + s.r, of = b => ALL.filter(q => q.b === b);
@@ -426,7 +435,6 @@
     const stats = TOPS.map(p => ({ p, s: tally(p.ids.map(x => BY_ID[x])) }));
     const weak = stats.filter(({ s }) => s.c + s.w >= 4 && acc(s) < 75).sort((a, b) => acc(a.s) - acc(b.s)).slice(0, 3);
     const tab = ptab || BY_ID[P.last]?.b || Object.keys(BOOKS).find(b => all(tally(of(b)))) || 'la';
-    const fact = (k, n, w, href) => `<${href ? `a href="${href}"` : 'div'} class="fact"><b>${n}</b><span class="k ${k}">${w}</span></${href ? 'a' : 'div'}>`;
     main.innerHTML = `<div class="wrap prog"><h1>Progress</h1>
       <section class="card over">${ring(t, ALL.length)}
         <div class="facts"><p class="lead2">${tried ? `<b>${acc(t)}%</b> of your answers were correct` : 'Answer a few questions and your results will show here.'}</p>
@@ -436,7 +444,7 @@
       ${weak.length ? `<section><h2 class="sub">Work on these next</h2><div class="weak">${weak.map(({ p, s }) => `<a data-sub="${p.b}" href="${esc(link({ b: p.b, p: p.i + 1, s: 'w' }))}"><span>${BOOKS[p.b].name}</span><strong>${esc(p.title)}</strong><span class="wk"><b>${acc(s)}%</b> correct<i>${s.w} to redo</i></span></a>`).join('')}</div></section>` : ''}
       <section><div class="phead"><h2 class="sub">Topics</h2><div class="seg" role="group" aria-label="Subject">${Object.keys(BOOKS).map(b => `<button type="button" data-act="ptab" data-b="${b}" aria-pressed="${b === tab}">${BOOKS[b].short}</button>`).join('')}</div></div>
         <div class="card tops" data-sub="${tab}">${stats.filter(x => x.p.b === tab).map(({ p, s }) => `<a href="#/q/${nextIn(p.ids) || p.ids[0]}"><span class="tno">${p.i + 1}</span><span class="tname">${esc(p.title)}</span>${split(s, p.ids.length)}<span class="num">${all(s)} of ${p.ids.length}</span><span class="num pc${s.c + s.w ? '' : ' idle'}">${s.c + s.w ? `${acc(s)}% correct` : all(s) ? 'Only viewed' : 'Not started'}</span></a>`).join('')}</div></section>
-      ${P.tests.length ? `<section><h2 class="sub">Mock tests</h2><div class="card tops tests">${P.tests.slice(0, 5).map((x, k) => { const pc = Math.max(0, Math.round(100 * x.score / x.max)); return `<a href="#/test/result/${k}"><span class="tname">${new Date(x.at).toLocaleDateString([], { day: 'numeric', month: 'short' })}</span><span class="split" aria-hidden="true"><i class="t" style="width:${pc}%"></i></span><span class="num">${x.score} of ${x.max} marks</span><span class="num pc">${pc}%</span></a>`; }).join('')}</div></section>` : ''}
+      ${P.tests.length ? `<section><h2 class="sub">Mock tests</h2><div class="card tops tests">${testRows(P.tests.slice(0, 5))}</div></section>` : ''}
       <p class="muted">Progress is saved in this browser only. <button class="link" data-act="reset">Reset progress</button></p></div>`;
   }
   function missing() { main.innerHTML = '<div class="wrap"><div class="head"><h1>Page not found</h1></div><a class="btn" href="#/">Go to Home</a></div>'; }
@@ -524,7 +532,7 @@
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'nat') { if (inTest()) { T.resp[cur.id] = e.target.value; keepTest(); testBubble(); } else { draft = e.target.value; check.sync(); } }
-    if (e.target.closest('#setup')) { sizeUp(e.target.name); if (e.target.name === 'b') $('#err').hidden = true; }
+    if (e.target.closest('#setup')) { sizeUp(e.target.name); }
     const form = e.target.closest('#filters');
     if (form) {
       const f = Object.fromEntries(new FormData(form)), now = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
