@@ -102,16 +102,60 @@
       const l = bands[bands.length - 1];
       if (l && y - l.b < 5) l.b = y + 1; else bands.push({ a: y, b: y + 1 });
     }
-    for (const b of bands) {
-      const cols = []; for (let x = 0; x < w; x++) { let v = false; for (let y = b.a; y < b.b && !v; y++) v = ink(x, y); cols.push(v); }
-      b.words = [];
-      for (let x = 0; x < w; x++) if (cols[x]) { const l = b.words[b.words.length - 1]; if (l && x - l.b < 7) l.b = x + 1; else b.words.push({ a: x, b: x + 1 }); }
-      b.l = b.words[0].a; b.r = b.words[b.words.length - 1].b;
-      let best = -1; for (let y = b.a + 2; y < b.b; y++) { const d = rows[y] + rows[y - 1] - (rows[y + 1] || 0) - (rows[y + 2] || 0); if (d > best && y + 3 <= h) { best = d; b.base = y + 1; } }
-      b.text = b.b - b.a <= 62 && b.l < 75;
-    }
+    /* Words of one line. "above" and "below" are the cuts to its neighbours, if it was cut out. */
+    const line = (a, b, above, below) => {
+      const on = (x, y) => ink(x, y) && (!above || y > above[x]) && (!below || y < below[x]), words = [], count = new Array(h + 3).fill(0);
+      for (let x = 0; x < w; x++) {
+        let t = -1, e = 0; for (let y = a; y < b; y++) if (on(x, y)) { if (t < 0) t = y; e = y + 1; count[y]++; }
+        if (t < 0) continue;
+        const l = words[words.length - 1]; if (l && x - l.b < 7) { l.b = x + 1; l.t = Math.min(l.t, t); l.e = Math.max(l.e, e); } else words.push({ a: x, b: x + 1, t, e });
+      }
+      if (!words.length) return null;
+      const o = { a: Math.min(...words.map(q => q.t)), b: Math.max(...words.map(q => q.e)), l: words[0].a, r: words[words.length - 1].b, words };
+      let best = -1; for (let y = o.a + 2; y < o.b; y++) { const d = count[y] + count[y - 1] - count[y + 1] - count[y + 2]; if (d > best && y + 3 <= h) { best = d; o.base = y + 1; } }
+      const tall = o.b - o.a > 62;
+      if (tall) { // a matrix or fraction inside a sentence: keep everything between two brackets in one piece
+        const full = (q, x) => { let n = 0; for (let y = q.t; y < q.e; y++) if (on(x, y)) n++; return n >= (q.e - q.t) * 0.7; };
+        const edge = (q, x) => { for (let k = 0; k < 9; k++) if (full(q, x + k)) return true; return false; };
+        const big = q => q.e - q.t > 62, slim = q => q.b - q.a < 20, opens = q => big(q) && (slim(q) || (edge(q, q.a) && !edge(q, q.b - 9))), shuts = q => big(q) && (slim(q) || edge(q, q.b - 9));
+        const out = [];
+        for (let k = 0; k < words.length; k++) {
+          let q = words[k], end = opens(q) ? words.findIndex((z, m) => m > k && shuts(z)) : -1;
+          if (end > 0) { q = { a: q.a, b: words[end].b, t: Math.min(...words.slice(k, end + 1).map(z => z.t)), e: Math.max(...words.slice(k, end + 1).map(z => z.e)) }; k = end; }
+          out.push(q);
+        }
+        o.words = out;
+      }
+      o.tight = tall || !!above || !!below;
+      o.text = o.l < 75 && (!tall || (o.words.length > 3 && o.words.filter(q => q.e - q.t <= 50).length >= o.words.length * 0.6));
+      return o;
+    };
+    /* Two lines can touch the same rows when one holds a fraction. Find a path between them
+       from left to right that crosses no ink, starting in the gap at the left margin. */
+    const cuts = (a, b) => {
+      let l = w; for (let x = 0; x < w && l === w; x++) for (let y = a; y < b; y++) if (ink(x, y)) { l = x; break; }
+      if (l >= 75) return [];
+      const gaps = []; let run = -1, seen = false;
+      for (let y = a; y < b; y++) { let any = false; for (let x = l; x < l + 48 && !any; x++) any = ink(x, y); if (any) { if (seen && run >= 0 && y - run >= 4) gaps.push((y + run) >> 1); run = -1; seen = true; } else if (run < 0) run = y; }
+      return gaps.map(y0 => {
+        const H = b - a, from = []; let cost = new Array(H).fill(1e9); cost[y0 - a] = 0;
+        for (let x = l; x < w; x++) {
+          const c = cost.map((v, k) => ink(x, a + k) ? 1e9 : v), src = c.map((_, k) => k);
+          for (let k = 1; k < H; k++) if (!ink(x, a + k) && c[k - 1] + 1 < c[k]) { c[k] = c[k - 1] + 1; src[k] = src[k - 1]; }
+          for (let k = H - 2; k >= 0; k--) if (!ink(x, a + k) && c[k + 1] + 1 < c[k]) { c[k] = c[k + 1] + 1; src[k] = src[k + 1]; }
+          from.push(src); cost = c;
+        }
+        let k = cost.indexOf(Math.min(...cost)); if (cost[k] >= 1e9) return null;
+        const path = new Array(w).fill(y0); for (let x = w - 1; x >= l; x--) { path[x] = a + k; k = from[x - l][k]; } return path;
+      }).filter(Boolean);
+    };
+    const lines = bands.flatMap(b => {
+      const c = b.b - b.a > 62 ? cuts(b.a, b.b) : [], parts = [];
+      for (let k = 0; k <= c.length; k++) parts.push(line(b.a, b.b, c[k - 1], c[k]));
+      return parts.every(p => p && (p.text || !c.length)) ? parts : [line(b.a, b.b)];
+    });
     // Keep neighbouring non-text parts (a plot and its axis labels) together.
-    return bands.reduce((out, b) => {
+    return lines.reduce((out, b) => {
       const l = out[out.length - 1];
       if (l && !l.text && !b.text && b.a - l.b < 45) { l.b = b.b; l.l = Math.min(l.l, b.l); l.r = Math.max(l.r, b.r); } else out.push(b);
       return out;
@@ -135,7 +179,8 @@
       if (!(open && prev && prev.r > right * 0.86 && b.a - prev.b < 26 && Math.abs(b.l - prev.l) < 40)) { if (open) html += '</span>'; html += '<span class="ln">'; open = true; }
       b.words.forEach((o, i) => {
         const gap = Math.min(14, i + 1 < b.words.length ? b.words[i + 1].a - o.b : 10);
-        html += piece(o.a, b.a, o.b - o.a, b.b - b.a, u, `margin-right:${gap * u}px;vertical-align:${-(b.b - b.base) * u}px`);
+        const t = b.tight ? o.t : b.a, e = b.tight ? o.e : b.b;
+        html += piece(o.a, t, o.b - o.a, e - t, u, `margin-right:${gap * u}px;vertical-align:${-(e - b.base) * u}px`);
       });
       prev = b;
     }
@@ -234,9 +279,9 @@
     main.innerHTML = `<div class="shell">
       <div class="pickbar"><button class="btn" type="button" id="pick" aria-expanded="false" aria-controls="panel"><span id="picked"></span><span class="chg">Change topic</span></button></div>
       <nav class="side" id="panel" aria-label="Topics"></nav>
-      <div class="stage list-stage"><form class="filters" id="filters" role="search">
-        <input name="q" type="search" placeholder="Search all questions" aria-label="Search all questions by word or workbook number" value="${esc(f.q || '')}">
-        <select name="l" aria-label="Level">${opt('', 'Any level', f.l)}${LEVELS.map((l, i) => opt(String(i + 1), l, f.l)).join('')}</select>
+      <div class="stage list-stage"><div id="lhead"></div><form class="filters" id="filters" role="search">
+        <label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input name="q" type="search" placeholder="Search all questions" aria-label="Search all questions by word or workbook number" value="${esc(f.q || '')}"></label>
+        <fieldset class="lpick"><legend class="sr">Level</legend>${['All', ...LEVELS].map((l, i) => `<label><input type="radio" name="l" value="${i || ''}"${String(i || '') === (f.l || '') ? ' checked' : ''}><span>${l}<i data-lv="${i}"></i></span></label>`).join('')}</fieldset>
         <select name="t" aria-label="Question type">${opt('', 'Any type', f.t)}${Object.keys(TYPES).map(t => opt(t, t, f.t)).join('')}</select>
         <select name="s" aria-label="Status">${opt('', 'Any status', f.s)}${Object.keys(STATUS).map(s => opt(s, STATUS[s], f.s)).join('')}</select>
       </form><div id="results"></div></div></div>`;
@@ -246,21 +291,25 @@
   let peeks;
   function results(f, shown = f.p ? ALL.length : 40) {
     const pool = matches(f), mine = b => pool.filter(q => q.b === b), inTopic = q => (!f.b || q.b === f.b) && (!f.p || q.topic.i + 1 === +f.p), hits = pool.filter(inTopic);
-    const topic = f.b && f.p && topicsOf(f.b)[f.p - 1], here = topic ? topic.title : f.b ? BOOKS[f.b].name : 'All subjects';
+    const topic = f.b && f.p && topicsOf(f.b)[f.p - 1], term = (f.q || '').trim(), here = topic ? topic.title : f.b ? BOOKS[f.b].name : term ? `“${term}”` : 'All subjects';
     const item = (o, label, n, on) => `<a href="${esc(link({ ...f, b: '', p: '', ...o }))}"${on ? ' aria-current="true"' : ''}${n ? '' : ' class="none"'}><span>${esc(label)}</span><span class="num">${n}</span></a>`;
-    $('#picked').textContent = here;
+    $('#picked').textContent = topic ? `${BOOKS[f.b].short}, topic ${topic.i + 1}` : term ? 'Search' : here;
     const rows = b => topicsOf(b).map((m, i) => [m, mine(b).filter(q => q.topic === m).length, i]).filter(([, n]) => f.b || n).map(([m, n, i]) => item({ b, p: i + 1 }, `${i + 1}. ${m.title}`, n, f.b === b && +f.p === i + 1)).join('');
     $('#panel').innerHTML = `<div class="side-top"><h2>All questions</h2><div class="seg">${Object.keys(BOOKS).map(b => `<a href="${esc(link({ ...f, b, p: anyFilter(f) ? '' : 1 }))}"${f.b === b ? ' aria-current="true"' : ''}>${BOOKS[b].short}</a>`).join('')}</div></div><div class="tlist">${f.b ? (anyFilter(f) ? item({ b: f.b }, 'All topics', mine(f.b).length, !f.p) : '') + rows(f.b)
       : Object.keys(BOOKS).filter(b => mine(b).length).map(b => `<h3>${BOOKS[b].name}</h3>${rows(b)}`).join('')}</div>`;
     const groups = []; for (const q of hits.slice(0, shown)) { const g = groups[groups.length - 1]; const k = topic ? LEVELS[q.lv] : q.topic; g && g.k === k ? g.qs.push(q) : groups.push({ k, qs: [q] }); }
     const row = q => `<a class="row" href="#/q/${q.id}" aria-label="Question ${q.no}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
         <span class="bub ${cls(q.id)}">${q.no}</span><span class="peek" data-id="${q.id}" style="--u:min(.029rem, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
-        <span class="kind">${topic ? '' : `<b>${LEVELS[q.lv]}</b>`}${q.t}</span></a>`;
-    const next = topic && topicsOf(f.b)[topic.i + 1];
-    $('#results').innerHTML = `<div class="topic-head"><div><h1>${esc(here)}</h1><p class="muted" role="status">${plural(hits.length, 'question')}${topic ? `, ${doneIn(hits.map(q => q.id))} done` : ''}</p></div>${anyFilter(f) ? `<a class="btn" href="${esc(link({ b: f.b, p: f.p }))}">Clear filters</a>` : ''}</div>` +
-      (hits.length ? groups.map(g => `<section class="card group"><div class="ghead"><h3>${topic ? g.k : `<span class="muted">${BOOKS[g.k.b].name}</span>${esc(g.k.title)}`}</h3></div>${g.qs.map(row).join('')}</section>`).join('')
-        : `<div class="card empty"><p>No questions here match your filters.</p></div>`) +
-      (hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : next ? `<a class="btn more" href="${esc(link({ ...f, p: topic.i + 2 }))}">Next topic: ${esc(next.title)}</a>` : '');
+        <span class="kind"><span class="tag2">${q.t}</span>${topic ? '' : `<span class="tag2">${LEVELS[q.lv]}</span>`}${P.done[q.id] ? `<span class="did ${P.done[q.id].s}">${{ c: 'Correct', w: 'Incorrect', r: 'Viewed' }[P.done[q.id].s]}</span>` : ''}</span></a>`;
+    const next = topic && topicsOf(f.b)[topic.i + 1], ids = hits.map(q => q.id), todo = nextIn(ids), d = doneIn(ids);
+    const wide = matches({ ...f, l: '' }).filter(inTopic); document.querySelectorAll('[data-lv]').forEach(e => { e.textContent = +e.dataset.lv ? wide.filter(q => q.lv + 1 === +e.dataset.lv).length : wide.length; });
+    $('#lhead').innerHTML = `<div class="topic-head"><div><p class="where">${topic ? `${BOOKS[f.b].name}<span> / Topic ${topic.i + 1}</span>` : term && f.b ? `Search<span> / “${esc(term)}”</span>` : term ? 'Search' : 'Filtered questions'}</p><h1>${esc(here)}</h1></div>
+        <div class="acts">${anyFilter(f) ? `<a class="btn" href="${esc(link({ b: f.b, p: f.p }))}">${term ? 'Clear search' : 'Clear filters'}</a>` : ''}${topic && todo ? `<a class="btn main" href="#/q/${todo}">${d ? 'Continue' : 'Start practising'}</a>` : ''}</div>
+        <div class="tprog"><span role="status">${plural(hits.length, 'question')}, ${d} done</span>${hits.length ? split(tally(hits), hits.length) : ''}</div></div>`;
+    $('#results').innerHTML =
+      (hits.length ? groups.map(g => `<section class="card group"><div class="ghead"><h3>${topic ? g.k : `<span class="muted">${BOOKS[g.k.b].name}</span>${esc(g.k.title)}`}</h3>${topic ? `<span class="num">${doneIn(g.qs.map(q => q.id))} of ${g.qs.length} done</span>` : ``}</div>${g.qs.map(row).join('')}</section>`).join('')
+        : `<div class="card empty"><h2>No questions found</h2><p class="muted">Try another word, or remove a filter.</p></div>`) +
+      (hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : next ? `<a class="card nextt" href="${esc(link({ ...f, p: topic.i + 2 }))}"><span class="muted">Next topic</span><strong>${esc(next.title)}</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>` : '');
     const more = $('button.more'); if (more) more.onclick = () => results(f, shown + 60);
     watch();
   }
