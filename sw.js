@@ -1,8 +1,9 @@
 /* Makes the site work offline. Pages and scripts: newest version first, saved
    copy if there is no connection. Question images: saved copy first.
-   If you replace a question image, change the name QUESTIONS here and in app.js. */
+   So a changed image needs a new file name: set it as "f" on that question in
+   js/data.js, for example "f":"90-2". */
 const SHELL = 'gda-shell', QUESTIONS = 'gda-questions';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/data.js', 'js/course.js', 'js/extras.js', 'js/figures.js', 'js/solutions.js', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png'];
+const FILES = ['./', 'index.html', 'css/style.css', 'js/data.js', 'js/topics.js', 'js/solutions.js', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

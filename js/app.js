@@ -1,12 +1,12 @@
-/* GATE DA Workbook. Plain JavaScript, no build step. Questions come from js/data.js, lessons from
-   js/course.js and js/extras.js, diagrams from js/figures.js, solutions from js/solutions.js. */
+/* GATE DA Workbook. Plain JavaScript, no build step. Questions: js/data.js, topics and
+   levels: js/topics.js, worked solutions: js/solutions.js. */
 (() => {
   'use strict';
 
   const BOOKS = {
-    la: { name: 'Linear Algebra', scale: 0.47, why: 'Start here. Vectors and matrices are the language that data and models are written in.' },
-    ps: { name: 'Probability & Statistics', scale: 0.5, why: 'Next, learn to reason about uncertainty. You need school-level calculus for the continuous topics.' },
-    ml: { name: 'Machine Learning', scale: 0.5, why: 'Finish here. Most topics use matrices, probability or both, so do the first two subjects before this one.' },
+    la: { name: 'Linear Algebra', scale: 0.47 },
+    ps: { name: 'Probability & Statistics', scale: 0.5 },
+    ml: { name: 'Machine Learning', scale: 0.5 },
   };
   const TYPES = { MCQ: 'One correct option', MSQ: 'One or more correct options', NAT: 'Numerical answer' };
   const LEVELS = ['Basics', 'Standard', 'Challenge'];
@@ -18,15 +18,16 @@
     ALL.push(q); BY_ID[q.id] = q;
   }
 
-  /* Every question belongs to one lesson and one level. */
-  const LESSONS = [], LESSON = {};
-  for (const b in BOOKS) window.COURSE[b].forEach((m, i) => m.lessons.forEach((l, j) => {
-    Object.assign(l, { b, i, j, module: m, key: `${b}.${i + 1}.${j + 1}`, href: `#/learn/${b}/${i + 1}/${j + 1}`, ids: [] });
-    l.levels.forEach((ns, v) => ns.forEach(n => { const q = BY_ID[`${b}-${n}`]; q.lesson = l; q.lv = v; q.p = m.title; q.find += ` ${m.title} ${l.title}`.toLowerCase(); l.ids.push(q.id); }));
-    LESSON[l.key] = l; LESSONS.push(l);
-  }));
-
-  ALL.sort((x, y) => LESSONS.indexOf(x.lesson) - LESSONS.indexOf(y.lesson) || x.lesson.ids.indexOf(x.id) - y.lesson.ids.indexOf(y.id));
+  /* Topics in study order. Inside a topic: Basics first, then Standard, then Challenge. */
+  const TOPS = [];
+  for (const b in BOOKS) window.TOPICS[b].forEach(([title, parts], i) => {
+    const t = { b, i, title, key: `${b}.${i + 1}`, ids: [] };
+    LEVELS.forEach((_, v) => parts.forEach(p => p[v + 1].forEach(n => {
+      const q = BY_ID[`${b}-${n}`]; q.topic = t; q.part = p[0]; q.lv = v; q.no = t.ids.push(q.id); q.find += ` ${title} ${p[0]}`.toLowerCase();
+    })));
+    TOPS.push(t);
+  });
+  ALL.sort((x, y) => TOPS.indexOf(x.topic) - TOPS.indexOf(y.topic) || x.no - y.no);
 
   /* ---------- storage ---------- */
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
@@ -46,18 +47,19 @@
   const cls = id => [P.done[id]?.s, P.flag[id] && 'f'].filter(Boolean).join(' ');
   const describe = id => [STATUS[P.done[id]?.s || 'new'], P.flag[id] && 'bookmarked'].filter(Boolean).join(', ');
   const tally = qs => qs.reduce((t, q) => { const s = P.done[q.id]?.s; if (s) t[s]++; return t; }, { c: 0, w: 0, r: 0 });
-  const topicsOf = b => window.COURSE[b].map(m => m.title);
+  const topicsOf = b => TOPS.filter(t => t.b === b);
   const doneIn = ids => ids.filter(id => P.done[id]).length;
-  const nextLesson = b => LESSONS.find(l => (!b || l.b === b) && doneIn(l.ids) < l.ids.length);
+  const nextIn = ids => ids.find(id => !P.done[id]);
   const qhref = (id, test) => `#/q/${id}${test == null ? '' : '?test=' + test}`;
-  /* Lesson text: _x and ^x become sub/superscripts, [a b; c d] a matrix, `…` maths. */
+  /* Solution text: _x and ^x become sub/superscripts, [a b; c d] a matrix, `…` maths. */
   const maths = s => esc(s).replace(/\[([^\[\]]*; [^\[\]]*)\]/g, (_, t) => { const r = t.split('; ').map(x => x.trim().split(/\s+/)); return `<span class="mat" style="grid-template-columns:repeat(${r[0].length},auto)">${r.flat().map(c => `<span>${c}</span>`).join('')}</span>`; })
     .replace(/_\{([^}]*)\}|_([^\s])/g, (_, a, b) => `<sub>${a || b}</sub>`).replace(/\^\{([^}]*)\}|\^([^\s])/g, (_, a, b) => `<sup>${a || b}</sup>`)
     .replace(/&#96;([^&]*(?:&(?!#96;)[^&]*)*)&#96;/g, '<span class="m">$1</span>');
   const link = o => '#/browse?' + new URLSearchParams(Object.entries(o).filter(([, v]) => v));
 
+  const pic = q => `assets/q/${q.b}/${q.f || q.n}.webp`;
   function crop(q, w, h, y, lazy) {
-    return `<span class="crop" style="--w:${w};--h:${h};--y:${y};--iw:${q.w};--ih:${q.h}"><img src="assets/q/${q.b}/${q.n}.webp" alt=""${lazy ? ' loading="lazy"' : ''}></span>`;
+    return `<span class="crop" style="--w:${w};--h:${h};--y:${y};--iw:${q.w};--ih:${q.h}"><img src="${pic(q)}" alt=""${lazy ? ' loading="lazy"' : ''}></span>`;
   }
   const stemU = q => `min(${BOOKS[q.b].scale}px, 100cqw / ${q.s[0]})`;
   const optU = q => { const w = Math.max(...q.o.map(o => o[2])); return `min(${BOOKS[q.b].scale}px, (100cqw - 92px) / ${w})`; };
@@ -114,7 +116,7 @@
   async function reflow(el, q, y0, w, h) {
     const box = el.parentElement, room = box.classList.contains('opt') ? box.clientWidth - 72 : box.clientWidth, u = 0.42;
     if (!room || (box.closest('.fit') || box).clientWidth / q.s[0] >= 0.36) return;
-    const src = `assets/q/${q.b}/${q.n}.webp`; let bands;
+    const src = pic(q); let bands;
     try { bands = segment(await picture(src), y0, w, h); } catch { return; } // e.g. opened as a local file
     if (!el.isConnected) return;
     const piece = (a, t, bw, bh, k, extra) => `<span class="pc" style="width:${bw * k}px;height:${bh * k}px;background-image:url(${src});background-size:${q.w * k}px ${q.h * k}px;background-position:${-a * k}px ${-(y0 + t) * k}px;${extra}"></span>`;
@@ -181,63 +183,27 @@
   };
   const art = b => `<svg class="art" viewBox="0 0 320 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${ART[b]()}</svg>`;
 
-  /* ---------- learn: home, subject, lesson ----------
-     One path: Home > subject > lesson > questions. Every page below Home
-     starts with a trail that shows where you are and leads back up. */
+  /* ---------- home ---------- */
   const trail = (...steps) => `<nav class="crumb" aria-label="You are here">${steps.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`;
   const meter = (d, n) => `<span class="meter" aria-hidden="true"><i style="width:${100 * d / n}%"></i></span>`;
   function home() {
-    const started = Object.keys(P.done).length > 0, next = (started && nextLesson(BY_ID[P.last]?.b)) || nextLesson() || LESSONS[0];
-    main.innerHTML = `<div class="wrap"><section class="hello"><h1>Learn GATE DA step by step</h1>
-        <p>Pick a subject, read a short lesson, then solve its questions from easy to hard.</p></section>
-      <section class="card resume"><div><p class="muted">${started ? 'Continue where you left off' : 'New here? Begin with this lesson'}</p><h2>${esc(next.title)}</h2><p class="muted">${BOOKS[next.b].name}</p></div><a class="btn main" href="${next.href}">${started ? 'Continue lesson' : 'Start lesson'}</a></section>
-      <h2 class="sec">Subjects</h2>
-      <div class="subjects">${Object.keys(BOOKS).map((b, i) => {
+    const t = tally(ALL), done = t.c + t.w + t.r, here = BY_ID[P.last]?.topic;
+    const next = BY_ID[(done && here && nextIn(here.ids)) || nextIn(ALL.map(q => q.id)) || ALL[0].id];
+    main.innerHTML = `<div class="wrap"><section class="hello"><h1>GATE DA practice workbook</h1>
+        <p>${ALL.length} questions, sorted by topic and from easy to hard. Every answer is checked as you go.</p></section>
+      <section class="card resume"><div><p class="muted">${done ? 'Continue where you left off' : 'Start here'}</p><h2>${esc(next.topic.title)}, question ${next.no}</h2>
+        <p class="muted">${done ? `${done} of ${ALL.length} done, ${t.c} correct, ${t.w} incorrect` : BOOKS[next.b].name}</p></div><a class="btn main" href="#/q/${next.id}">${done ? 'Continue' : 'Start practising'}</a></section>
+      <h2 class="sec">Choose a subject</h2>
+      <div class="subjects">${Object.keys(BOOKS).map(b => {
         const ids = ALL.filter(q => q.b === b).map(q => q.id), d = doneIn(ids);
-        return `<section class="subject" data-sub="${b}">${art(b)}<h3>${i + 1}. ${BOOKS[b].name}</h3><p>${BOOKS[b].why}</p>
-          <div class="foot-row">${meter(d, ids.length)}<p>${d} of ${ids.length} questions done</p><a class="btn" href="#/learn/${b}">See ${LESSONS.filter(l => l.b === b).length} lessons</a></div></section>`;
+        return `<section class="subject" data-sub="${b}">${art(b)}<h3>${BOOKS[b].name}</h3><p>${topicsOf(b).length} topics, ${ids.length} questions</p>
+          <div class="foot-row">${meter(d, ids.length)}<p>${d} of ${ids.length} done</p><a class="btn" href="#/q/${nextIn(ids) || ids[0]}">${d ? 'Continue' : 'Start'}</a></div></section>`;
       }).join('')}</div>
-      <section class="card take"><div><h2>Study without internet</h2><p class="muted" id="offmsg">Save every question on this device. It needs about 16 MB.</p></div><div class="acts"><button class="btn" data-act="install" id="install"${installer ? '' : ' hidden'}>Install as an app</button><button class="btn" data-act="offline" id="offline">Save for offline</button></div></section></div>`;
-  }
-  function subject(b) {
-    const next = nextLesson(b);
-    main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[b].name])}<section class="banner">${art(b)}<h1>${BOOKS[b].name}</h1><p>Do the topics from top to bottom. Choose a lesson to open it.</p>${meter(doneIn(ALL.filter(q => q.b === b).map(q => q.id)), ALL.filter(q => q.b === b).length)}</section>
-      <ol class="path">${window.COURSE[b].map((m, i) => `<li class="card mod"><div><span class="step">${i + 1}</span><h2>${esc(m.title)}</h2><p class="muted">${esc(m.about)}</p></div>
-        <ol>${m.lessons.map(l => { const d = doneIn(l.ids), n = l.ids.length; return `<li><a href="${l.href}"${l === next ? ' class="now"' : ''}><span class="tick${d === n ? ' full' : ''}" style="--p:${100 * d / n}%" aria-hidden="true"></span><span>${esc(l.title)}${l === next ? '<em>Up next</em>' : ''}</span><span class="muted">${d ? `${d} of ${n} done` : plural(n, 'question')}</span></a></li>`; }).join('')}</ol></li>`).join('')}</ol></div>`;
-  }
-  function lesson(l) {
-    const n = l.ids.length, d = doneIn(l.ids), go = l.ids.find(x => !P.done[x]) || l.ids[0];
-    const x = window.EXTRAS[l.key], fig = x.fig && window.FIGURES[x.fig];
-    const label = !d ? `Solve the ${plural(n, 'question')}` : d < n ? `Continue at question ${l.ids.indexOf(go) + 1}` : 'Review the questions';
-    main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[l.b].name, '#/learn/' + l.b], [l.title])}<div class="play"><article class="card note-card">
-      <h1>${esc(l.title)}</h1><p class="idea">${maths(l.idea)}</p>
-      ${fig ? `<figure class="fig" data-fig="${x.fig}"><h2>${fig.title}</h2><svg viewBox="0 0 440 270" role="img" aria-label="${esc(fig.title)}"></svg>
-        <label><span>${fig.label}</span>${fig.button ? `<button class="btn" type="button" data-act="figstep">${fig.button}</button><input type="hidden" value="${fig.value}">` : `<input type="range" min="${fig.min}" max="${fig.max}" step="${fig.step}" value="${fig.value}">`}<output></output></label><figcaption aria-live="polite"></figcaption></figure>` : ''}
-      <h2>Key facts</h2><ul class="rules">${l.rules.map(r => `<li>${maths(r)}</li>`).join('')}</ul>
-      <h2>How to solve these questions</h2><ol class="how">${x.steps.map(t => `<li>${maths(t)}</li>`).join('')}</ol>
-      <h2>Worked example</h2><p class="eg">${maths(l.example)}</p>
-      <h2>Common mistake</h2><p>${maths(l.trap)}</p>
-      <section class="quick"><h2>Quick check</h2><p>${maths(x.q)}</p><div class="acts">${x.opts.map((o, i) => `<button class="btn" type="button" data-qc="${i}">${maths(o)}</button>`).join('')}</div><p class="why" role="status"></p></section>
-      <div class="then"><p>Finished reading?</p><a class="btn main" href="#/q/${go}">${label}</a></div></article>
-      <aside class="card rail"><h2>Questions in this lesson</h2><p class="muted">${d} of ${n} done</p>
-        ${LEVELS.map((name, v) => { const ids = l.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<h3>${name}</h3><div class="rev">${ids.map(x => `<a class="bub ${cls(x)}" href="#/q/${x}" aria-label="Question ${l.ids.indexOf(x) + 1}, ${describe(x)}">${l.ids.indexOf(x) + 1}</a>`).join('')}</div>` : ''; }).join('')}</aside></div></div>`;
-    drawFig();
-  }
-
-  function drawFig() {
-    const el = $('.fig'); if (!el) return;
-    const g = window.FIGURES[el.dataset.fig], v = +$('input', el).value, [svg, cap] = g.draw(v);
-    $('svg', el).innerHTML = svg; $('figcaption', el).textContent = cap; $('output', el).textContent = g.button ? `${v} of ${g.max}` : String(v).replace('-', '−') + (g.unit || '');
-    if (g.button) $('button', el).textContent = v === g.max ? 'Start again' : g.button;
-  }
-  function quick(i) {
-    const x = window.EXTRAS[location.hash.replace('#/learn/', '').split('/').join('.')], right = i === x.ok;
-    document.querySelectorAll('[data-qc]').forEach((b, k) => { b.classList.toggle('yes', right && k === i); if (k === i && !right) b.classList.add('no'); });
-    const w = $('.why'); w.className = 'why ' + (right ? 'c' : 'w'); w.innerHTML = right ? `Right. ${maths(x.why)}` : 'Not quite. Look at the key facts and try another answer.';
+      <section class="card take"><div><h2>Practise without internet</h2><p class="muted" id="offmsg">Save every question on this device. It needs about 16 MB.</p></div><div class="acts"><button class="btn" data-act="install" id="install"${installer ? '' : ' hidden'}>Install as an app</button><button class="btn" data-act="offline" id="offline">Save for offline</button></div></section></div>`;
   }
 
   /* ---------- all questions ----------
-     Topics on the left, that topic's questions on the right, in lesson order.
+     Topics on the left, that topic's questions on the right, from easy to hard.
      f: b subject, p topic number, l level, t type, s status, q search words */
   const anyFilter = f => f.q || f.l || f.t || f.s;
   function matches(f) {
@@ -263,23 +229,23 @@
   }
   let peeks;
   function results(f, shown = f.p ? ALL.length : 40) {
-    const pool = matches(f), inTopic = q => (!f.b || q.b === f.b) && (!f.p || q.lesson.i + 1 === +f.p), hits = pool.filter(inTopic);
-    const topic = f.b && f.p && window.COURSE[f.b][f.p - 1], here = topic ? topic.title : f.b ? BOOKS[f.b].name : 'All topics';
+    const pool = matches(f), inTopic = q => (!f.b || q.b === f.b) && (!f.p || q.topic.i + 1 === +f.p), hits = pool.filter(inTopic);
+    const topic = f.b && f.p && topicsOf(f.b)[f.p - 1], here = topic ? topic.title : f.b ? BOOKS[f.b].name : 'All topics';
     const item = (o, label, n, on) => `<a href="${esc(link({ ...f, b: '', p: '', ...o }))}"${on ? ' aria-current="true"' : ''}${n ? '' : ' class="none"'}><span>${esc(label)}</span><span class="num">${n}</span></a>`;
     $('#picked').textContent = here;
     $('#panel').innerHTML = (anyFilter(f) ? item({}, 'All topics', pool.length, !f.b) : '') + Object.keys(BOOKS).map(b => {
       const mine = pool.filter(q => q.b === b);
-      return `<details${!f.b || f.b === b ? ' open' : ''}><summary>${BOOKS[b].name}<span class="num">${mine.length}</span></summary>${window.COURSE[b].map((m, i) => item({ b, p: i + 1 }, `${i + 1}. ${m.title}`, mine.filter(q => q.lesson.i === i).length, f.b === b && +f.p === i + 1)).join('')}</details>`;
+      return `<details${!f.b || f.b === b ? ' open' : ''}><summary>${BOOKS[b].name}<span class="num">${mine.length}</span></summary>${topicsOf(b).map((m, i) => item({ b, p: i + 1 }, `${i + 1}. ${m.title}`, mine.filter(q => q.topic === m).length, f.b === b && +f.p === i + 1)).join('')}</details>`;
     }).join('');
-    const groups = []; for (const q of hits.slice(0, shown)) { const g = groups[groups.length - 1]; g && g.l === q.lesson ? g.qs.push(q) : groups.push({ l: q.lesson, qs: [q] }); }
-    const row = q => `<a class="row" href="#/q/${q.id}" aria-label="Question ${q.lesson.ids.indexOf(q.id) + 1}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
-        <span class="bub ${cls(q.id)}">${q.lesson.ids.indexOf(q.id) + 1}</span><span class="peek" data-id="${q.id}" style="--u:min(.4px, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
+    const groups = []; for (const q of hits.slice(0, shown)) { const g = groups[groups.length - 1]; const k = topic ? LEVELS[q.lv] : q.topic; g && g.k === k ? g.qs.push(q) : groups.push({ k, qs: [q] }); }
+    const row = q => `<a class="row" href="#/q/${q.id}" aria-label="Question ${q.no}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
+        <span class="bub ${cls(q.id)}">${q.no}</span><span class="peek" data-id="${q.id}" style="--u:min(.4px, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
         <span class="side"><b>${LEVELS[q.lv]}</b>${q.t}</span></a>`;
-    const at = topic && window.COURSE[f.b].indexOf(topic), next = topic && window.COURSE[f.b][at + 1];
+    const next = topic && topicsOf(f.b)[topic.i + 1];
     $('#results').innerHTML = `<div class="topic-head"><div><h2>${esc(here)}</h2><p class="muted" role="status">${plural(hits.length, 'question')}${topic ? `, ${doneIn(hits.map(q => q.id))} done` : ''}</p></div>${anyFilter(f) ? `<a class="btn" href="${esc(link({ b: f.b, p: f.p }))}">Clear filters</a>` : ''}</div>` +
-      (hits.length ? groups.map(g => `<section class="card group"><div class="ghead"><h3>${topic ? '' : `<span class="muted">${esc(g.l.module.title)}</span>`}${esc(g.l.title)}</h3><a href="${g.l.href}">Read lesson</a></div>${g.qs.map(row).join('')}</section>`).join('')
+      (hits.length ? groups.map(g => `<section class="card group"><div class="ghead"><h3>${topic ? g.k : `<span class="muted">${BOOKS[g.k.b].name}</span>${esc(g.k.title)}`}</h3></div>${g.qs.map(row).join('')}</section>`).join('')
         : `<div class="card empty"><p>No questions here match your filters.</p></div>`) +
-      (hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : next ? `<a class="btn more" href="${esc(link({ ...f, p: at + 2 }))}">Next topic: ${esc(next.title)}</a>` : '');
+      (hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : next ? `<a class="btn more" href="${esc(link({ ...f, p: topic.i + 2 }))}">Next topic: ${esc(next.title)}</a>` : '');
     const more = $('button.more'); if (more) more.onclick = () => results(f, shown + 60);
     peeks?.disconnect();
     peeks = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; peeks.unobserve(e.target); const q = BY_ID[e.target.dataset.id]; reflow($('.crop', e.target), q, 0, q.s[0], Math.min(q.s[1], 260)); }), { rootMargin: '300px' });
@@ -287,42 +253,62 @@
   }
 
   /* ---------- practice ----------
-     A question always opens inside its lesson, wherever the link was.
-     The one exception is reviewing a mock test (?test=n). */
+     The panel lists every subject, topic and question, and stays put while the
+     question next to it changes. Reviewing a mock test (?test=n) lists that test instead. */
   let cur = null, draft = '', set = [], test = null;
+  const dotFor = (id, n) => `<a class="bub ${cls(id)}" data-id="${id}" href="${qhref(id, test)}" aria-label="Question ${n}, ${describe(id)}">${n}</a>`;
   function practice(id, t) {
     const q = BY_ID[id]; if (!q) return missing();
     test = P.tests[t]?.ids.includes(id) ? +t : null;
-    set = test === null ? q.lesson.ids : P.tests[test].ids;
+    set = test === null ? q.topic.ids : P.tests[test].ids;
     cur = q; draft = P.done[id]?.a || ''; P.last = id; keep();
-    drawPractice();
+    const want = test === null ? 'all' : 'test' + test;
+    if ($('.book')?.dataset.list !== want) {
+      main.innerHTML = `<div class="wrap book" data-list="${want}"><div class="pickbar"><button class="btn" type="button" id="pick" aria-expanded="false" aria-controls="panel"><span id="picked"></span><span class="chg">All questions</span></button></div>
+        <nav class="card qpanel" id="panel" aria-label="Questions">${test === null ? fullPanel() : `<h2>Test questions</h2><div class="pgrid">${set.map((x, k) => dotFor(x, k + 1)).join('')}</div><a class="btn" href="#/test/result/${test}">Back to result</a>`}</nav><div id="qmain"></div></div>`;
+      $('#pick').onclick = () => { const o = $('#panel').classList.toggle('open'); $('#pick').setAttribute('aria-expanded', o); if (o) { scrollTo(0, $('.pickbar').offsetTop - 60); findHere(); } };
+    }
+    $('#panel').classList.remove('open'); $('#pick').setAttribute('aria-expanded', false);
+    drawPractice(); findHere();
+  }
+  function fullPanel() {
+    return `<div class="ptotal"><p><b data-count="all"></b></p><span data-bar="all">${meter(0, 1)}</span><p class="muted" id="split"></p></div>` + Object.keys(BOOKS).map(b => `<section data-sub="${b}"><h2>${BOOKS[b].name}<span class="num" data-count="${b}"></span></h2>${topicsOf(b).map(t =>
+      `<details data-topic="${t.key}"><summary><span>${t.i + 1}. ${esc(t.title)}</span><span class="num" data-count="${t.key}"></span><span data-bar="${t.key}">${meter(0, 1)}</span></summary>
+        ${LEVELS.map((name, v) => { const ids = t.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${name}</p><div class="pgrid">${ids.map(x => dotFor(x, BY_ID[x].no)).join('')}</div>` : ''; }).join('')}</details>`).join('')}</section>`).join('');
+  }
+  function paintPanel() {
+    document.querySelectorAll('#panel .bub').forEach((a, k) => {
+      const id = a.dataset.id; a.className = 'bub ' + cls(id); a.setAttribute('aria-label', `Question ${a.textContent}, ${describe(id)}`);
+      id === cur.id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current');
+    });
+    $('#picked').textContent = test === null ? `${cur.topic.title}, ${doneIn(set)} of ${set.length} done` : 'Test result';
+    if (test !== null) return;
+    const show = (key, ids) => { const d = doneIn(ids); $(`[data-count="${key}"]`).textContent = key === 'all' ? `${d} of ${ids.length} questions done` : `${d}/${ids.length}`; $(`[data-bar="${key}"] i`)?.style.setProperty('width', `${100 * d / ids.length}%`); };
+    show('all', ALL.map(q => q.id)); for (const b in BOOKS) $(`[data-count="${b}"]`).textContent = `${doneIn(ALL.filter(q => q.b === b).map(q => q.id))}/${ALL.filter(q => q.b === b).length}`;
+    TOPS.forEach(t => show(t.key, t.ids)); const t = tally(ALL); $('#split').textContent = `${t.c} correct, ${t.w} incorrect`;
+  }
+  /* Open the current topic in the panel and bring the current question into view. */
+  function findHere() {
+    const p = $('#panel'), d = $(`[data-topic="${cur.topic.key}"]`, p), a = $('[aria-current]', p); if (d) d.open = true; if (!a || !p.clientHeight) return;
+    const box = p.getBoundingClientRect(), y = a.getBoundingClientRect(), inside = getComputedStyle(p).overflowY !== 'visible';
+    if (inside) { if (y.top < box.top + 40 || y.bottom > box.bottom - 40) p.scrollTop += (d || a).getBoundingClientRect().top - box.top - 60; }
+    else if (p.classList.contains('open')) scrollBy(0, d.getBoundingClientRect().top - 90);
   }
   function drawPractice() {
-    const q = cur, d = P.done[q.id], i = set.indexOf(q.id), L = q.lesson, n = i + 1, last = n === set.length, after = LESSONS[LESSONS.indexOf(L) + 1];
-    const top = $('.pal')?.scrollTop, inTestReview = test !== null;
-    const sol = window.SOLUTIONS[q.b][q.n], all = d && !inTestReview && doneIn(set) === set.length;
+    const q = cur, d = P.done[q.id], i = set.indexOf(q.id), n = i + 1, last = n === set.length, after = TOPS[TOPS.indexOf(q.topic) + 1], review = test !== null;
+    const sol = window.SOLUTIONS[q.b][q.n], all = d && !review && doneIn(set) === set.length;
     const verdict = !d ? (q.bad ? '<p class="verdict r">This question has a printing mistake in the workbook, so it is not marked. You can still work it out and look at the answer.</p>' : '') : q.bad ? `<p class="verdict r">${q.bad}</p>` : d.s === 'c' ? `<p class="verdict c">Correct. The answer is ${answerText(q)}.</p>`
       : d.s === 'w' ? `<p class="verdict w">Incorrect. The answer is ${answerText(q)}.</p>` : `<p class="verdict r">The answer is ${answerText(q)}.</p>`;
-    const bubble = x => `<a class="bub ${cls(x)}" href="${qhref(x, test)}"${x === q.id ? ' aria-current="true"' : ''} aria-label="Question ${set.indexOf(x) + 1}, ${describe(x)}">${set.indexOf(x) + 1}</a>`;
-    const pal = inTestReview ? set.map(bubble).join('') : LEVELS.map((name, v) => { const ids = set.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${name}</p>${ids.map(bubble).join('')}` : ''; }).join('');
-    const back = inTestReview ? ['Test result', '#/test/result/' + test] : [L.title, L.href];
-    const fwd = !last ? [qhref(set[n], test), d ? 'Next question' : 'Skip'] : inTestReview ? [back[1], 'Back to result'] : after ? [after.href, 'Next lesson'] : ['#/', 'Back to Home'];
-    main.innerHTML = `<div class="wrap">${inTestReview ? trail(['Mock test', '#/test'], back, [`Question ${n}`]) : trail(['Home', '#/'], [BOOKS[q.b].name, '#/learn/' + q.b], back, [`Question ${n}`])}
-      <div class="play"><article class="card">
-      <div class="qhead"><h1>Question ${n} of ${set.length}</h1><span class="info">${LEVELS[q.lv]} level<br>${marksInfo(q)}</span><button class="btn${P.flag[q.id] ? ' flagged' : ''}" data-act="flag" aria-pressed="${!!P.flag[q.id]}">${P.flag[q.id] ? 'Bookmarked' : 'Bookmark'}</button></div>
-      <div class="qbody">${questionBody(q, draft, !!d)}${verdict}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol)}</ol></section>` : `<p class="nosol">There is no written solution for this question yet. The <a href="${L.href}">lesson notes</a> show the method.</p>`}
-        ${all ? `<section class="done-all"><h2>Lesson complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(L.title)}.</p>${after ? `<a class="btn" href="${after.href}">Go to ${esc(after.title)}</a>` : ''}</section>` : ''}</div>
+    const fwd = !last ? [qhref(set[n], test), d ? 'Next question' : 'Skip'] : review ? ['#/test/result/' + test, 'Back to result'] : after ? ['#/q/' + (nextIn(after.ids) || after.ids[0]), 'Next topic'] : ['#/', 'Back to Home'];
+    $('#qmain').innerHTML = `<article class="card">
+      <div class="qhead"><h1>Question ${n} of ${set.length}</h1><span class="info">${esc(q.topic.title)}: ${esc(q.part)}<br>${LEVELS[q.lv]} level. ${marksInfo(q)}</span><button class="btn${P.flag[q.id] ? ' flagged' : ''}" data-act="flag" aria-pressed="${!!P.flag[q.id]}">${P.flag[q.id] ? 'Bookmarked' : 'Bookmark'}</button></div>
+      <div class="qbody">${questionBody(q, draft, !!d)}${verdict}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol)}</ol></section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
+        ${all ? `<section class="done-all"><h2>Topic complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(q.topic.title)}.</p></section>` : ''}</div>
       <div class="qfoot">${i ? `<a class="btn" href="${qhref(set[i - 1], test)}">Previous</a>` : ''}<span class="gap"></span>
         ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show">Show answer</button>' + (q.bad ? '' : '<button class="btn main" data-act="check">Check answer</button>')}
         <a class="btn${d ? ' main' : ''}" href="${fwd[0]}">${fwd[1]}</a></div></article>
-      <aside class="card rail"><h2>${esc(back[0])}</h2><p class="muted">${doneIn(set)} of ${set.length} done</p>
-        <div class="pal">${pal}</div><a class="btn" href="${back[1]}">${inTestReview ? 'Back to result' : 'Back to lesson notes'}</a>
-        <p class="keys">Keyboard: <kbd>A</kbd> to <kbd>D</kbd> choose, <kbd>Enter</kbd> check, <kbd>←</kbd> <kbd>→</kbd> move</p>
-        <p class="muted src">${BOOKS[q.b].name} workbook, no. ${q.n}</p></aside></div></div>`;
-    const el = $('.pal'), c = $('[aria-current]', el);
-    if (top != null) el.scrollTop = top;
-    const y = c.offsetTop - el.offsetTop; if (y < el.scrollTop || y > el.scrollTop + el.clientHeight - 44) el.scrollTop = y - el.clientHeight / 2;
-    check.sync(); fitText();
+      <p class="keys">${BOOKS[q.b].name} workbook, no. ${q.n}.<span> Keyboard: <kbd>A</kbd> to <kbd>D</kbd> choose, <kbd>Enter</kbd> check, <kbd>←</kbd> <kbd>→</kbd> move</span></p>`;
+    paintPanel(); check.sync(); fitText();
   }
   function check() {
     if (P.done[cur.id] || cur.bad || !valid(cur, draft)) return;
@@ -405,8 +391,8 @@
       <dl class="card score" style="margin-top:0"><div><dt>Answered</dt><dd>${tried} <small>/ ${ALL.length}</small></dd></div><div><dt>Accuracy</dt><dd>${tried ? Math.round(100 * t.c / tried) + '%' : 'None yet'}</dd></div><div><dt>Incorrect</dt><dd>${t.w}</dd></div><div><dt>Bookmarked</dt><dd>${flags}</dd></div></dl>
       ${t.w || flags ? `<div class="acts">${t.w ? '<a class="btn" href="#/browse?s=w">See incorrect questions</a>' : ''}${flags ? '<a class="btn" href="#/browse?s=f">See bookmarked questions</a>' : ''}</div>` : ''}
       ${Object.keys(BOOKS).map(b => `<section class="card scroll"><table><thead><tr><th>${BOOKS[b].name}</th><th>Answered</th><th>Accuracy</th><th class="wide">Correct and incorrect</th></tr></thead><tbody>${topicsOf(b).map(p => {
-        const qs = ALL.filter(q => q.b === b && q.p === p), s = tally(qs), n = s.c + s.w;
-        return `<tr><th>${esc(p)}</th><td>${n} / ${qs.length}</td><td>${n ? Math.round(100 * s.c / n) + '%' : '–'}</td><td class="wide"><span class="bar" role="img" aria-label="${s.c} correct, ${s.w} incorrect"><i class="c" style="width:${100 * s.c / qs.length}%"></i><i class="w" style="width:${100 * s.w / qs.length}%"></i></span></td></tr>`;
+        const qs = p.ids.map(x => BY_ID[x]), s = tally(qs), n = s.c + s.w;
+        return `<tr><th><a href="#/q/${nextIn(p.ids) || p.ids[0]}">${esc(p.title)}</a></th><td>${n} / ${qs.length}</td><td>${n ? Math.round(100 * s.c / n) + '%' : '–'}</td><td class="wide"><span class="bar" role="img" aria-label="${s.c} correct, ${s.w} incorrect"><i class="c" style="width:${100 * s.c / qs.length}%"></i><i class="w" style="width:${100 * s.w / qs.length}%"></i></span></td></tr>`;
       }).join('')}</tbody></table></section>`).join('')}
       <p class="muted">Progress is saved in this browser only.</p></div>`;
   }
@@ -419,16 +405,16 @@
     const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), seg = path.split('/');
     const f = Object.fromEntries(new URLSearchParams(qs || ''));
     if (!BOOKS[f.b]) delete f.b; if (!STATUS[f.s]) delete f.s;
-    if (!LEVELS[f.l - 1]) delete f.l; if (!f.b || !window.COURSE[f.b][f.p - 1]) delete f.p;
-    const colour = seg[0] === 'learn' ? seg[1] : seg[0] === 'q' ? BY_ID[seg[1]]?.b : f.b;
+    if (!LEVELS[f.l - 1]) delete f.l; if (!f.b || !topicsOf(f.b)[f.p - 1]) delete f.p;
+    const colour = seg[0] === 'q' ? BY_ID[seg[1]]?.b : f.b;
     document.documentElement.dataset.sub = BOOKS[colour] ? colour : 'home'; document.body.classList.toggle('testing', location.hash.startsWith('#/test/run'));
-    const nav = !seg[0] ? 'learn' : seg[0] === 'q' ? (f.test ? 'test' : 'learn') : seg[0];
+    const nav = !seg[0] ? 'home' : seg[0] === 'q' ? (f.test ? 'test' : 'home') : seg[0];
     document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     let title = '';
     if (!seg[0]) home();
     else if (seg[0] === 'browse') { title = 'All questions'; browse(f); }
-    else if (seg[0] === 'q') { practice(seg[1], f.test); title = cur ? `Question ${set.indexOf(cur.id) + 1}, ${cur.lesson.title}` : ''; }
-    else if (seg[0] === 'learn') { const l = LESSON[seg.slice(1).join('.')]; if (l) { title = l.title; lesson(l); } else if (BOOKS[seg[1]] && !seg[2]) { title = BOOKS[seg[1]].name; subject(seg[1]); } else if (!seg[1]) location.replace('#/'); else missing(); }
+    else if (seg[0] === 'q') { practice(seg[1], f.test); title = cur ? `Question ${set.indexOf(cur.id) + 1}, ${cur.topic.title}` : ''; }
+    else if (seg[0] === 'learn') location.replace('#/'); // old links
     else if (seg[0] === 'test') { title = 'Mock test'; seg[1] === 'run' ? run() : seg[1] === 'result' ? result(+seg[2]) : setup(); }
     else if (seg[0] === 'progress') { title = 'Progress'; progress(); }
     else missing();
@@ -445,11 +431,11 @@
       await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(r => setTimeout(r, 20000))]);
     if (!ready) { msg.textContent = 'This browser cannot save the site. Try Chrome, Edge or Safari, outside a private window.'; btn.disabled = false; return; }
     let n = 0, failed = 0; const box = await caches.open('gda-questions'), have = new Set((await box.keys()).map(r => new URL(r.url).pathname));
-    const todo = ALL.map(q => new URL(`assets/q/${q.b}/${q.n}.webp`, location.href.split('#')[0])).filter(u => !have.has(u.pathname)), total = todo.length;
+    const todo = ALL.map(q => new URL(pic(q), location.href.split('#')[0])).filter(u => !have.has(u.pathname)), total = todo.length;
     const worker = async () => { while (todo.length) { const u = todo.pop(); try { const res = await fetch(u); if (!res.ok) throw 0; if (!navigator.serviceWorker.controller) await box.put(u, res); } catch { failed++; } n++; if (n % 20 === 0) msg.textContent = `Saving question ${n} of ${total}`; } };
     await Promise.all(Array.from({ length: 6 }, worker));
     if (!msg.isConnected) return; btn.disabled = false;
-    msg.textContent = failed ? `${plural(failed, 'question')} could not be saved. Check your connection and try again.` : 'Saved. You can now open every lesson and question without internet.';
+    msg.textContent = failed ? `${plural(failed, 'question')} could not be saved. Check your connection and try again.` : 'Saved. You can now open every question without internet.';
   }
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; const b = $('#install'); if (b) b.hidden = false; });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -473,7 +459,6 @@
   const ACT = {
     close: () => dlg.close(), yes: () => { const f = dlg.onYes; dlg.close(); f(); },
     check, flag,
-    figstep: () => { const i = $('.fig input'), g = window.FIGURES[$('.fig').dataset.fig]; i.value = +i.value >= g.max ? 0 : +i.value + 1; drawFig(); },
     install: async () => { if (!installer) return; installer.prompt(); await installer.userChoice; installer = null; $('#install').hidden = true; },
     offline: saveOffline,
     show: () => { P.done[cur.id] = { s: 'r', a: '' }; keep(); drawPractice(); say(cur.bad || `The answer is ${answerText(cur)}.`); },
@@ -484,15 +469,13 @@
     reset: () => ask('Reset all progress?', 'This clears every answer, bookmark and past test saved in this browser. It can’t be undone.', 'Reset progress', () => { Object.assign(P, { done: {}, flag: {}, last: null, tests: [] }); keep(); progress(); }),
   };
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-act],[data-opt],[data-go],[data-qc]'); if (!el) { if (e.target === dlg) dlg.close(); return; }
-    if (el.dataset.qc) quick(+el.dataset.qc);
-    else if (el.dataset.opt) pick(el.dataset.opt);
+    const el = e.target.closest('[data-act],[data-opt],[data-go]'); if (!el) { if (e.target === dlg) dlg.close(); return; }
+    if (el.dataset.opt) pick(el.dataset.opt);
     else if (el.dataset.go) { T.i = +el.dataset.go; keepTest(); run(); scrollTo(0, 0); }
     else ACT[el.dataset.act]();
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'nat') { if (inTest()) { T.resp[cur.id] = e.target.value; keepTest(); testBubble(); } else { draft = e.target.value; check.sync(); } }
-    if (e.target.closest('.fig')) drawFig();
     const form = e.target.closest('#filters');
     if (form) {
       const f = Object.fromEntries(new FormData(form)), now = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
