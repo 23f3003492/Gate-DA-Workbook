@@ -4,8 +4,8 @@
   'use strict';
 
   const BOOKS = {
-    la: { name: 'Linear Algebra', short: 'Algebra', scale: 0.032, file: 'linear-algebra', pages: 67, size: '0.4 MB' },
-    ps: { name: 'Probability & Statistics', short: 'Probability', scale: 0.034, file: 'probability-statistics', pages: 69, size: '0.5 MB' },
+    la: { name: 'Linear Algebra', short: 'Algebra', scale: 0.036, file: 'linear-algebra', pages: 67, size: '0.4 MB' },
+    ps: { name: 'Probability & Statistics', short: 'Probability', scale: 0.036, file: 'probability-statistics', pages: 69, size: '0.5 MB' },
     ml: { name: 'Machine Learning', short: 'ML', scale: 0.034, file: 'machine-learning', pages: 84, size: '5 MB' },
   };
   const TYPES = { MCQ: 'One correct option', MSQ: 'One or more correct options', NAT: 'Numerical answer' };
@@ -63,7 +63,10 @@
     return `<span class="crop" style="--w:${w};--h:${h};--y:${y};--iw:${q.w};--ih:${q.h}"><img src="${pic(q)}" alt=""${lazy ? ' loading="lazy"' : ''}></span>`;
   }
   const stemU = q => `min(${BOOKS[q.b].scale}rem, 100cqw / ${q.s[0]})`;
-  const optU = q => { const w = Math.max(...q.o.map(o => o[2])); return `min(${BOOKS[q.b].scale}rem, (100cqw - 92px) / ${w})`; };
+  /* Short options sit two by two: "duo" where there is room, "tiny" on phones as well. */
+  const optW = q => Math.max(...q.o.map(o => o[2]));
+  const pairs = q => q.o.length % 2 ? '' : optW(q) <= 185 ? ' duo tiny' : optW(q) * BOOKS[q.b].scale * 16 <= 280 ? ' duo' : '';
+  const optU = q => `--u1:min(${BOOKS[q.b].scale}rem, (100cqw - 92px) / ${optW(q)});--u2:min(${BOOKS[q.b].scale}rem, (50cqw - 98px) / ${optW(q)})`;
 
   /* Accept one unit in the last printed decimal, or a little more so that
      an answer rounded to two decimals still matches a three-decimal key. */
@@ -153,7 +156,7 @@
       ans = `<div class="nat"><label for="nat">Your answer</label><input id="nat" type="text" inputmode="text" autocomplete="off" placeholder="Type a number" value="${esc(resp || '')}"${shown ? ' disabled' : ''}>${shown && !q.bad ? `<p>Answer: <b>${esc(q.a)}</b></p>` : ''}</div>`;
     } else {
       const multi = q.t === 'MSQ';
-      ans = `<div class="opts" role="${multi ? 'group' : 'radiogroup'}" aria-label="Options" style="--u:${optU(q)}">` +
+      ans = `<div class="opts${pairs(q)}${shown ? ' done' : ''}" role="${multi ? 'group' : 'radiogroup'}" aria-label="Options" style="${optU(q)}">` +
         `<p class="hint">${multi ? 'Select every option that applies.' : 'Choose one option.'}</p>` +
         q.o.map(([L, y, w, h]) => {
           const on = (resp || '').includes(L), ok = !q.bad && q.a.includes(L);
@@ -165,7 +168,8 @@
     return `<div class="fit">${refer}${stem}${ans}</div>`;
   }
   const tags = q => `<p class="tags">${[LEVELS[q.lv], q.t, plural(q.m, 'mark'), q.t === 'MCQ' ? `−${q.m}/3 if wrong` : 'No negative marking'].map(t => `<span>${t}</span>`).join('')}</p>`;
-  const markBtn = (act, on, yes, no) => `<button class="mark${on ? ' on' : ''}" data-act="${act}" aria-pressed="${on}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg>${on ? yes : no}</button>`;
+  const markBtn = (act, on, yes, no) => `<button class="mark${on ? ' on' : ''}" data-act="${act}" aria-pressed="${on}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span>${on ? yes : no}</span></button>`;
+  const step = (way, attrs, label) => `<${attrs.startsWith('href') ? 'a' : 'button'} class="btn step" ${attrs} aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${way < 0 ? 'M19 12H5M11 6l-6 6 6 6' : 'M5 12h14M13 6l6 6-6 6'}"/></svg></${attrs.startsWith('href') ? 'a' : 'button'}>`;
   function choose(q, cur, L) {
     if (q.t === 'MCQ') return cur === L ? '' : L;
     return cur.includes(L) ? cur.replace(L, '') : [...cur, L].sort().join('');
@@ -310,15 +314,14 @@
     const q = cur, d = P.done[q.id], i = set.indexOf(q.id), n = i + 1, last = n === set.length, after = topicsOf(q.b)[q.topic.i + 1], review = test !== null;
     const sol = window.SOLUTIONS[q.b][q.n], all = d && !review && doneIn(set) === set.length;
     const note = q.bad ? `<p class="verdict">${d ? q.bad : 'This question has a printing mistake in the workbook, so it is not marked. You can still work it out and look at the answer.'}</p>` : '';
-    const fwd = !last ? [qhref(set[n], test), d ? 'Next question' : 'Skip'] : review ? ['#/test/result/' + test, 'Back to result'] : after ? ['#/q/' + (nextIn(after.ids) || after.ids[0]), 'Next topic'] : ['#/', 'Back to Home'];
+    const fwd = !last ? [qhref(set[n], test), 'Next question'] : review ? ['#/test/result/' + test, 'Back to result'] : after ? ['#/q/' + (nextIn(after.ids) || after.ids[0]), 'Next topic'] : ['#/', 'Back to Home'];
     $('#qmain').innerHTML = `<article class="sheet-q">
-      <header class="qhead"><div><p class="where">${esc(q.topic.title)}, ${esc(q.part.charAt(0).toLowerCase() + q.part.slice(1))}</p><h1>Question ${n} <span>of ${set.length}</span></h1></div>${markBtn('flag', !!P.flag[q.id], 'Bookmarked', 'Bookmark')}${tags(q)}</header>
+      <header class="qhead"><p class="where">${esc(q.topic.title)}<span> / ${esc(q.part)}</span></p><h1>Question ${n} <span>of ${set.length}</span></h1>${tags(q)}<div class="tools"><a class="mark" href="${pdf(q.b, q.pg)}" target="_blank" rel="noopener" aria-label="See question ${q.n} in the PDF, page ${q.pg}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>PDF page ${q.pg}</span></a>${markBtn('flag', !!P.flag[q.id], 'Bookmarked', 'Bookmark')}</div></header>
       <div class="qbody">${questionBody(q, draft, !!d)}${note}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol)}</ol></section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
-        ${all ? `<section class="done-all"><h2>Topic complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(q.topic.title)}.</p></section>` : ''}
-        <p class="keys"><a href="${pdf(q.b, q.pg)}" target="_blank" rel="noopener">See it in the PDF: question ${q.n}, page ${q.pg}</a><span>Keyboard: <kbd>A</kbd> to <kbd>D</kbd> choose, <kbd>Enter</kbd> check, <kbd>←</kbd> <kbd>→</kbd> move</span></p></div>
-      <div class="qfoot"><div>${i ? `<a class="btn" href="${qhref(set[i - 1], test)}">Previous</a>` : ''}<span class="gap"></span>
-        ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show">Show answer</button>'}
-        <a class="btn${d ? ' main' : ''}" href="${fwd[0]}">${fwd[1]}</a>${d || q.bad ? '' : '<button class="btn main" data-act="check">Check answer</button>'}</div></div></article>`;
+        ${all ? `<section class="done-all"><h2>Topic complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(q.topic.title)}.</p></section>` : ''}</div>
+      <div class="qfoot"><div>${i ? step(-1, `href="${qhref(set[i - 1], test)}"`, 'Previous question') : step(-1, 'disabled', 'Previous question')}${d ? '' : step(1, `href="${fwd[0]}"`, last ? fwd[1] : 'Next question')}<span class="gap"></span>
+        ${d ? '<button class="btn" data-act="retry">Try again</button>' : `<button class="btn${q.bad ? ' main' : ''}" data-act="show">Show answer</button>`}
+        ${d ? `<a class="btn main" href="${fwd[0]}">${fwd[1]}</a>` : q.bad ? '' : '<button class="btn main" data-act="check" aria-label="Check answer">Check<span class="more-words">&nbsp;answer</span></button>'}</div></div></article>`;
     paintPanel(); check.sync(); fitText();
   }
   function check() {
@@ -366,9 +369,9 @@
     main.innerHTML = `<div class="shell running"><aside class="side rail"><div class="side-top"><h2>Time left</h2><p class="clock" id="clock" role="timer"></p><p class="muted" id="answered">${answered} of ${T.ids.length} answered</p></div>
         <div class="pal pgrid">${T.ids.map((x, i) => `<button type="button" class="bub ${valid(BY_ID[x], T.resp[x]) ? 'a' : ''} ${T.flag[x] ? 'f' : ''}" data-go="${i}"${i === T.i ? ' aria-current="true"' : ''} aria-label="Question ${i + 1}${valid(BY_ID[x], T.resp[x]) ? ', answered' : ''}${T.flag[x] ? ', marked for review' : ''}">${i + 1}</button>`).join('')}</div>
         <button class="btn" data-act="submit">Submit test</button></aside>
-      <div class="stage"><article class="sheet-q"><header class="qhead"><div><p class="where">${BOOKS[q.b].name}</p><h1>Question ${T.i + 1} <span>of ${T.ids.length}</span></h1></div>${markBtn('tflag', !!T.flag[q.id], 'Marked for review', 'Mark for review')}${tags(q)}</header>
+      <div class="stage"><article class="sheet-q"><header class="qhead"><p class="where">${BOOKS[q.b].name}</p><h1>Question ${T.i + 1} <span>of ${T.ids.length}</span></h1>${tags(q)}<div class="tools">${markBtn('tflag', !!T.flag[q.id], 'Marked for review', 'Mark for review')}</div></header>
       <div class="qbody">${questionBody(q, T.resp[q.id], false)}</div>
-      <div class="qfoot"><div><button class="btn" data-go="${T.i - 1}"${T.i ? '' : ' disabled'}>Previous</button><span class="gap"></span><button class="btn" data-act="clear">Clear answer</button><button class="btn main" ${T.i < T.ids.length - 1 ? `data-go="${T.i + 1}">Next question` : 'data-act="submit">Submit test'}</button></div></div></article></div></div>`;
+      <div class="qfoot"><div>${step(-1, `data-go="${T.i - 1}"${T.i ? '' : ' disabled'}`, 'Previous question')}<span class="gap"></span><button class="btn" data-act="clear">Clear answer</button><button class="btn main" ${T.i < T.ids.length - 1 ? `data-go="${T.i + 1}">Next question` : 'data-act="submit">Submit test'}</button></div></div></article></div></div>`;
     const now = $('.pal [aria-current]'); $('.pal').scrollLeft = now.offsetLeft - $('.pal').offsetLeft - $('.pal').clientWidth / 2;
     fitText(); tick(); clearInterval(timer); timer = setInterval(tick, 500);
   }
