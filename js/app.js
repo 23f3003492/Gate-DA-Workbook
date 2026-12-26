@@ -452,6 +452,7 @@
   }
 
   /* ---------- offline and install ---------- */
+  if (location.search === '?updated') history.replaceState(null, '', location.pathname + location.hash); // added by sw.js
   async function saveOffline() {
     const msg = $('#offmsg'), btn = $('#offline');
     btn.disabled = true; msg.textContent = 'Getting ready';

@@ -4,10 +4,17 @@
    Question images: saved copy first.
    So a changed image needs a new file name: set it as "f" on that question in
    js/data.js, for example "f":"90-2". */
-const SHELL = 'gda-shell', QUESTIONS = 'gda-questions';
+const SHELL = 'gda-shell-2', QUESTIONS = 'gda-questions';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/data.js', 'js/topics.js', 'js/solutions.js', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+/* Copies saved by an earlier version: delete them and reload the pages that still show
+   them. The saved question images stay. To force this again, raise the number in SHELL. */
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const old = (await caches.keys()).filter(k => k.startsWith('gda-shell') && k !== SHELL);
+  await Promise.all(old.map(k => caches.delete(k)));
+  await self.clients.claim();
+  if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) { const u = new URL(c.url); u.search = '?updated'; c.navigate(u.href).catch(() => {}); }
+})()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.pathname.endsWith('.pdf')) return; // the browser loads PDFs itself
