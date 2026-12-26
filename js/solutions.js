@@ -1,5 +1,5 @@
 /* Worked solutions, by workbook and question number. Each line is one step.
-   Same notation as js/course.js: `maths`, _sub, ^sup, [a b; c d]. */
+   Notation: `maths`, _x or _{xy} subscript, ^x or ^{xy} superscript, [a b; c d] matrix. */
 window.SOLUTIONS = {
 la: {
 59: 'Two vectors are dependent only when one is a multiple of the other.\nCompare the entries of v_1 = (2, t, 3) and v_2 = (3, 6, t). The first entries force the multiple to be 3/2.\nSecond entry: 6 = (3/2)t gives t = 4. Third entry: t = (3/2)·3 = 4.5.\nNo single t satisfies both, so the vectors are independent for every t.',
