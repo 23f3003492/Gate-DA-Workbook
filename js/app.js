@@ -205,7 +205,7 @@
     const last = BY_ID[P.last]?.b || 'la', count = b => ALL.filter(x => x.b === b);
     main.innerHTML = `<section class="hello"><div class="wrap"><div><h1>GATE DA practice workbook</h1>
         <p>${ALL.length} questions in topic order, from easy to hard. Every one has a step-by-step solution.</p>
-        <button class="btn" data-act="books">Get the PDF workbooks</button></div>${dots()}</div></section>
+        <button class="btn main" data-act="books">Get the PDF workbooks</button></div>${dots()}</div></section>
       <div class="wrap"><h2 class="sec">Pick a topic</h2>
       <div class="subjects">${Object.keys(BOOKS).map(b => {
         const n = count(b).length, d = doneIn(count(b).map(x => x.id)), open = b === last;
