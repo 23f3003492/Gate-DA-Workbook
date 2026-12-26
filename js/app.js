@@ -25,6 +25,8 @@
     LESSON[l.key] = l; LESSONS.push(l);
   }));
 
+  ALL.sort((x, y) => LESSONS.indexOf(x.lesson) - LESSONS.indexOf(y.lesson) || x.lesson.ids.indexOf(x.id) - y.lesson.ids.indexOf(y.id));
+
   /* ---------- storage ---------- */
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
@@ -108,7 +110,7 @@
   }
   async function reflow(el, q, y0, w, h) {
     const box = el.parentElement, room = box.classList.contains('opt') ? box.clientWidth - 72 : box.clientWidth, u = 0.42;
-    if (!room || box.closest('.fit').clientWidth / q.s[0] >= 0.36) return;
+    if (!room || (box.closest('.fit') || box).clientWidth / q.s[0] >= 0.36) return;
     const src = `assets/q/${q.b}/${q.n}.webp`; let bands;
     try { bands = segment(await picture(src), y0, w, h); } catch { return; } // e.g. opened as a local file
     if (!el.isConnected) return;
@@ -204,33 +206,54 @@
         ${LEVELS.map((name, v) => { const ids = l.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<h3>${name}</h3><div class="rev">${ids.map(x => `<a class="bub ${cls(x)}" href="#/q/${x}" aria-label="Question ${l.ids.indexOf(x) + 1}, ${describe(x)}">${l.ids.indexOf(x) + 1}</a>`).join('')}</div>` : ''; }).join('')}</aside></div></div>`;
   }
 
-  /* ---------- browse ---------- */
-  function browse(f) {
-    const opt = (v, l, cur) => `<option value="${esc(v)}"${v === (cur || '') ? ' selected' : ''}>${esc(l)}</option>`;
-    const topics = (f.b ? [f.b] : Object.keys(BOOKS)).map(b => `<optgroup label="${esc(BOOKS[b].name)}">${topicsOf(b).map(p => opt(p, p, f.p)).join('')}</optgroup>`).join('');
-    main.innerHTML = `<div class="wrap"><div class="head"><h1>All questions</h1><p class="muted" id="count" role="status"></p></div>
-      <form class="filters" id="filters" role="search">
-        <select name="b" aria-label="Workbook">${opt('', 'All workbooks', f.b)}${Object.keys(BOOKS).map(b => opt(b, BOOKS[b].name, f.b)).join('')}</select>
-        <select name="t" aria-label="Question type">${opt('', 'All types', f.t)}${Object.keys(TYPES).map(t => opt(t, t, f.t)).join('')}</select>
-        <select name="p" aria-label="Topic">${opt('', 'All topics', f.p)}${topics}</select>
-        <select name="l" aria-label="Level">${opt('', 'Any level', f.l)}${LEVELS.map((l, i) => opt(String(i + 1), l, f.l)).join('')}</select>
-        <select name="s" aria-label="Status">${opt('', 'Any status', f.s)}${Object.keys(STATUS).map(s => opt(s, STATUS[s], f.s)).join('')}</select>
-        <input name="q" type="search" placeholder="Search words or a number" aria-label="Search questions" value="${esc(f.q || '')}">
-      </form><div id="results"></div></div>`;
-    results(f);
-  }
-  function results(f, shown = 50) {
+  /* ---------- all questions ----------
+     Topics on the left, that topic's questions on the right, in lesson order.
+     f: b subject, p topic number, l level, t type, s status, q search words */
+  const anyFilter = f => f.q || f.l || f.t || f.s;
+  function matches(f) {
     const term = (f.q || '').trim().toLowerCase();
-    const hits = ALL.filter(q => (!f.b || q.b === f.b) && (!f.t || q.t === f.t) && (!f.p || q.p === f.p) && (!f.l || q.lv + 1 === +f.l) &&
+    return ALL.filter(q => (!f.t || q.t === f.t) && (!f.l || q.lv + 1 === +f.l) &&
       (!f.s || (f.s === 'f' ? P.flag[q.id] : f.s === 'new' ? !P.done[q.id] : P.done[q.id]?.s === f.s)) &&
       (!term || (/^\d+$/.test(term) ? q.n === +term : term.split(/\s+/).every(w => q.find.includes(w)))));
-    $('#count').textContent = plural(hits.length, 'question');
-    const el = $('#results');
-    el.innerHTML = hits.length ? `<div class="list">${hits.slice(0, shown).map(q => `<a class="row" href="#/q/${q.id}" aria-label="${BOOKS[q.b].name} workbook question ${q.n}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
-        <span class="bub ${cls(q.id)}">${q.n}</span><span class="peek" style="--u:min(.4px, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
-        <span class="side"><b>${esc(q.p)}</b>${f.b ? '' : BOOKS[q.b].name + ', '}${LEVELS[q.lv]}, ${q.t}</span></a>`).join('')}</div>${hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : ''}`
-      : `<div class="card empty"><p>No questions match these filters.</p><a class="btn" href="#/browse">Clear filters</a></div>`;
-    const more = $('.more', el); if (more) more.onclick = () => results(f, shown + 100);
+  }
+  function browse(f) {
+    if (!f.b && !anyFilter(f)) { f.b = 'la'; f.p = '1'; }
+    const opt = (v, l, cur) => `<option value="${esc(v)}"${v === (cur || '') ? ' selected' : ''}>${esc(l)}</option>`;
+    main.innerHTML = `<div class="wrap"><div class="head"><h1>All questions</h1></div><div class="lib">
+      <div class="pickbar"><button class="btn" type="button" id="pick" aria-expanded="false" aria-controls="panel"><span id="picked"></span><span class="chg">Change topic</span></button></div>
+      <nav class="card panel-nav" id="panel" aria-label="Topics"></nav>
+      <div><form class="filters" id="filters" role="search">
+        <input name="q" type="search" placeholder="Search all questions" aria-label="Search all questions by word or workbook number" value="${esc(f.q || '')}">
+        <select name="l" aria-label="Level">${opt('', 'Any level', f.l)}${LEVELS.map((l, i) => opt(String(i + 1), l, f.l)).join('')}</select>
+        <select name="t" aria-label="Question type">${opt('', 'Any type', f.t)}${Object.keys(TYPES).map(t => opt(t, t, f.t)).join('')}</select>
+        <select name="s" aria-label="Status">${opt('', 'Any status', f.s)}${Object.keys(STATUS).map(s => opt(s, STATUS[s], f.s)).join('')}</select>
+      </form><div id="results"></div></div></div></div>`;
+    $('#pick').onclick = () => { const o = $('#panel').classList.toggle('open'); $('#pick').setAttribute('aria-expanded', o); if (o) scrollTo(0, $('.lib').getBoundingClientRect().top + scrollY - ($('.top').offsetHeight < 80 ? 70 : 0)); };
+    results(f);
+  }
+  let peeks;
+  function results(f, shown = f.p ? ALL.length : 40) {
+    const pool = matches(f), inTopic = q => (!f.b || q.b === f.b) && (!f.p || q.lesson.i + 1 === +f.p), hits = pool.filter(inTopic);
+    const topic = f.b && f.p && window.COURSE[f.b][f.p - 1], here = topic ? topic.title : f.b ? BOOKS[f.b].name : 'All topics';
+    const item = (o, label, n, on) => `<a href="${esc(link({ ...f, b: '', p: '', ...o }))}"${on ? ' aria-current="true"' : ''}${n ? '' : ' class="none"'}><span>${esc(label)}</span><span class="num">${n}</span></a>`;
+    $('#picked').textContent = here;
+    $('#panel').innerHTML = (anyFilter(f) ? item({}, 'All topics', pool.length, !f.b) : '') + Object.keys(BOOKS).map(b => {
+      const mine = pool.filter(q => q.b === b);
+      return `<details${!f.b || f.b === b ? ' open' : ''}><summary>${BOOKS[b].name}<span class="num">${mine.length}</span></summary>${window.COURSE[b].map((m, i) => item({ b, p: i + 1 }, `${i + 1}. ${m.title}`, mine.filter(q => q.lesson.i === i).length, f.b === b && +f.p === i + 1)).join('')}</details>`;
+    }).join('');
+    const groups = []; for (const q of hits.slice(0, shown)) { const g = groups[groups.length - 1]; g && g.l === q.lesson ? g.qs.push(q) : groups.push({ l: q.lesson, qs: [q] }); }
+    const row = q => `<a class="row" href="#/q/${q.id}" aria-label="Question ${q.lesson.ids.indexOf(q.id) + 1}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
+        <span class="bub ${cls(q.id)}">${q.lesson.ids.indexOf(q.id) + 1}</span><span class="peek" data-id="${q.id}" style="--u:min(.4px, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
+        <span class="side"><b>${LEVELS[q.lv]}</b>${q.t}</span></a>`;
+    const at = topic && window.COURSE[f.b].indexOf(topic), next = topic && window.COURSE[f.b][at + 1];
+    $('#results').innerHTML = `<div class="topic-head"><div><h2>${esc(here)}</h2><p class="muted" role="status">${plural(hits.length, 'question')}${topic ? `, ${doneIn(hits.map(q => q.id))} done` : ''}</p></div>${anyFilter(f) ? `<a class="btn" href="${esc(link({ b: f.b, p: f.p }))}">Clear filters</a>` : ''}</div>` +
+      (hits.length ? groups.map(g => `<section class="card group"><div class="ghead"><h3>${topic ? '' : `<span class="muted">${esc(g.l.module.title)}</span>`}${esc(g.l.title)}</h3><a href="${g.l.href}">Read lesson</a></div>${g.qs.map(row).join('')}</section>`).join('')
+        : `<div class="card empty"><p>No questions here match your filters.</p></div>`) +
+      (hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : next ? `<a class="btn more" href="${esc(link({ ...f, p: at + 2 }))}">Next topic: ${esc(next.title)}</a>` : '');
+    const more = $('button.more'); if (more) more.onclick = () => results(f, shown + 60);
+    peeks?.disconnect();
+    peeks = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; peeks.unobserve(e.target); const q = BY_ID[e.target.dataset.id]; reflow($('.crop', e.target), q, 0, q.s[0], Math.min(q.s[1], 260)); }), { rootMargin: '300px' });
+    document.querySelectorAll('.peek').forEach(e => peeks.observe(e));
   }
 
   /* ---------- practice ----------
@@ -364,7 +387,7 @@
     const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'), seg = path.split('/');
     const f = Object.fromEntries(new URLSearchParams(qs || ''));
     if (!BOOKS[f.b]) delete f.b; if (!STATUS[f.s]) delete f.s;
-    if (!LEVELS[f.l - 1]) delete f.l;
+    if (!LEVELS[f.l - 1]) delete f.l; if (!f.b || !window.COURSE[f.b][f.p - 1]) delete f.p;
     const nav = !seg[0] ? 'learn' : seg[0] === 'q' ? (f.test ? 'test' : 'learn') : seg[0];
     document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     let title = '';
@@ -415,9 +438,11 @@
     if (e.target.id === 'nat') { if (inTest()) { T.resp[cur.id] = e.target.value; keepTest(); testBubble(); } else { draft = e.target.value; check.sync(); } }
     const form = e.target.closest('#filters');
     if (form) {
-      const f = Object.fromEntries(new FormData(form));
-      if (e.target.name === 'b' && f.p && f.b && !topicsOf(f.b).includes(f.p)) f.p = '';
-      history.replaceState(null, '', link(f)); e.target.name === 'b' ? (browse(f), $('[name=b]').focus()) : results(f);
+      const f = Object.fromEntries(new FormData(form)), now = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
+      // Searching looks everywhere. Other filters stay inside the chosen topic.
+      if (e.target.name !== 'q' || !f.q) { f.b = now.b || (now.q || anyFilter(now) ? '' : 'la'); f.p = now.p || (now.b || now.q || anyFilter(now) ? '' : '1'); }
+      if (!f.b && !anyFilter(f)) { f.b = 'la'; f.p = '1'; }
+      history.replaceState(null, '', link(f)); results(f);
     }
   });
   document.addEventListener('submit', e => { if (e.target.id === 'setup') { e.preventDefault(); startTest(new FormData(e.target)); } else if (e.target.id === 'filters') e.preventDefault(); });
