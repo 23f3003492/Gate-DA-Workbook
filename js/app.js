@@ -187,18 +187,20 @@
   /* ---------- home ---------- */
   const trail = (...steps) => `<nav class="crumb" aria-label="You are here">${steps.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`;
   const meter = (d, n) => `<span class="meter" aria-hidden="true"><i style="width:${100 * d / n}%"></i></span>`;
+  /* One bar split into correct, incorrect and viewed; the rest is still to do. */
+  const split = (t, n) => `<span class="split" aria-hidden="true">${['c', 'w', 'r'].map(k => t[k] ? `<i class="${k}" style="width:${100 * t[k] / n}%"></i>` : '').join('')}</span>`;
+  const legend = rows => `<ul class="legend">${rows.map(([k, n, w]) => `<li class="k ${k}"><b>${n}</b> ${w}</li>`).join('')}</ul>`;
   function home() {
-    const t = tally(ALL), done = t.c + t.w + t.r, here = BY_ID[P.last]?.topic;
+    const done = Object.keys(P.done).length, here = BY_ID[P.last]?.topic;
     const next = BY_ID[(done && here && nextIn(here.ids)) || nextIn(ALL.map(q => q.id)) || ALL[0].id];
-    main.innerHTML = `<div class="wrap"><section class="hello"><h1>GATE DA practice workbook</h1>
-        <p>${ALL.length} questions, sorted by topic and from easy to hard. Every answer is checked as you go.</p></section>
-      <section class="card resume"><div><p class="muted">${done ? 'Continue where you left off' : 'Start here'}</p><h2>${esc(next.topic.title)}, question ${next.no}</h2>
-        <p class="muted">${done ? `${done} of ${ALL.length} done, ${t.c} correct, ${t.w} incorrect` : BOOKS[next.b].name}</p></div><a class="btn main" href="#/q/${next.id}">${done ? 'Continue' : 'Start practising'}</a></section>
-      <h2 class="sec">Choose a subject</h2>
+    main.innerHTML = `<div class="wrap"><section class="hello"><div><h1>GATE DA practice workbook</h1>
+        <p>${ALL.length} questions, sorted by topic and from easy to hard.</p></div>
+        <a class="resume" href="#/q/${next.id}" data-sub="${next.b}"><span>${done ? 'Continue' : 'Start here'}</span><strong>${esc(next.topic.title)}</strong><span>Question ${next.no} of ${next.topic.ids.length}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg></a></section>
+      <h2 class="sec">Pick a topic</h2>
       <div class="subjects">${Object.keys(BOOKS).map(b => {
-        const ids = ALL.filter(q => q.b === b).map(q => q.id), d = doneIn(ids);
-        return `<section class="subject" data-sub="${b}">${art(b)}<h3>${BOOKS[b].name}</h3><p>${topicsOf(b).length} topics, ${ids.length} questions</p>
-          <div class="foot-row">${meter(d, ids.length)}<p>${d} of ${ids.length} done</p><a class="btn" href="#/q/${nextIn(ids) || ids[0]}">${d ? 'Continue' : 'Start'}</a></div></section>`;
+        const n = ALL.filter(q => q.b === b).length, d = doneIn(ALL.filter(q => q.b === b).map(q => q.id));
+        return `<details class="subject" data-sub="${b}"${innerWidth > 860 || (done && next.b === b) ? ' open' : ''}><summary>${art(b)}<h3>${BOOKS[b].name}</h3><p>${d} of ${n} done</p>${meter(d, n)}</summary>
+          <ol>${topicsOf(b).map(t => { const k = doneIn(t.ids), m = t.ids.length; return `<li><a href="#/q/${nextIn(t.ids) || t.ids[0]}"><span>${t.i + 1}. ${esc(t.title)}</span><span class="num${k === m ? ' full' : k ? ' some' : ''}">${k}/${m}</span></a></li>`; }).join('')}</ol></details>`;
       }).join('')}</div>
       <section class="card take"><div><h2>Practise without internet</h2><p class="muted" id="offmsg">Save every question on this device. It needs about 16 MB.</p></div><div class="acts"><button class="btn" data-act="install" id="install"${installer ? '' : ' hidden'}>Install as an app</button><button class="btn" data-act="offline" id="offline">Save for offline</button></div></section></div>`;
   }
@@ -379,24 +381,32 @@
   function result(i) {
     const t = P.tests[i]; if (!t) return missing();
     const st = id => !valid(BY_ID[id], t.resp[id]) ? '' : correct(BY_ID[id], t.resp[id]) ? 'c' : 'w';
-    const tried = t.ids.filter(st).length;
-    main.innerHTML = `<div class="wrap stack">${trail(['Mock test', '#/test'], ['Test result'])}<div class="head" style="margin-top:0"><h1>Test result</h1><a class="btn" href="#/test">Take another test</a></div>
-      <dl class="card score" style="margin-top:0"><div><dt>Score</dt><dd>${t.score} <small>/ ${t.max}</small></dd></div><div><dt>Correct</dt><dd>${t.correct}</dd></div><div><dt>Incorrect</dt><dd>${tried - t.correct}</dd></div><div><dt>Not answered</dt><dd>${t.ids.length - tried}</dd></div><div><dt>Accuracy</dt><dd>${tried ? Math.round(100 * t.correct / tried) + '%' : 'None'}</dd></div></dl>
-      ${Object.keys(BOOKS).filter(b => t.ids.some(id => BY_ID[id].b === b)).map(b => `<section class="card"><div class="qhead"><h2 style="font-size:1.1rem">${BOOKS[b].name}</h2></div><div class="rev">${t.ids.map((id, k) => BY_ID[id].b === b ? `<a class="bub big ${st(id)}" href="${qhref(id, i)}" aria-label="Test question ${k + 1}, ${STATUS[st(id) || 'new']}">${k + 1}</a>` : '').join('')}</div></section>`).join('')}
-      <p class="muted">Green is correct, red is incorrect, empty is not answered. Choose a number to review that question.</p></div>`;
+    const wrong = t.ids.filter(id => st(id) === 'w'), right = t.ids.filter(id => st(id) === 'c').length, n = t.ids.length, tried = right + wrong.length;
+    main.innerHTML = `<div class="wrap stack">${trail(['Mock test', '#/test'], ['Test result'])}
+      <section class="summary"><div class="big"><h1>Your score</h1><p><b>${t.score}</b> out of ${t.max}</p></div>
+        <div class="grow">${split({ c: right, w: wrong.length }, n)}${legend([['c', right, 'correct'], ['w', wrong.length, 'incorrect'], ['n', n - tried, 'not answered']])}
+        <p class="muted">${tried ? `${Math.round(100 * right / tried)}% of your answers were correct.` : 'You did not answer any question.'}</p></div>
+        <div class="acts">${wrong.length ? `<a class="btn main" href="${qhref(wrong[0], i)}">Review mistakes</a>` : ''}<a class="btn" href="#/test">Take another test</a></div></section>
+      <section class="card">${Object.keys(BOOKS).filter(b => t.ids.some(id => BY_ID[id].b === b)).map(b => { const mine = t.ids.filter(id => BY_ID[id].b === b);
+        return `<div class="rsub"><div><h2>${BOOKS[b].name}</h2><p class="muted">${mine.filter(id => st(id) === 'c').length} of ${mine.length} correct</p></div><div class="rev">${mine.map(id => { const k = t.ids.indexOf(id) + 1; return `<a class="bub big ${st(id)}" href="${qhref(id, i)}" aria-label="Test question ${k}, ${STATUS[st(id) || 'new']}">${k}</a>`; }).join('')}</div></div>`; }).join('')}</section>
+      <p class="muted">Choose a number to see the question and its answer.</p></div>`;
   }
 
   /* ---------- progress ---------- */
   function progress() {
-    const t = tally(ALL), tried = t.c + t.w, flags = Object.keys(P.flag).length;
-    main.innerHTML = `<div class="wrap stack"><div class="head"><h1>Progress</h1><button class="link" data-act="reset">Reset progress</button></div>
-      <dl class="card score" style="margin-top:0"><div><dt>Answered</dt><dd>${tried} <small>/ ${ALL.length}</small></dd></div><div><dt>Accuracy</dt><dd>${tried ? Math.round(100 * t.c / tried) + '%' : 'None yet'}</dd></div><div><dt>Incorrect</dt><dd>${t.w}</dd></div><div><dt>Bookmarked</dt><dd>${flags}</dd></div></dl>
-      ${t.w || flags ? `<div class="acts">${t.w ? '<a class="btn" href="#/browse?s=w">See incorrect questions</a>' : ''}${flags ? '<a class="btn" href="#/browse?s=f">See bookmarked questions</a>' : ''}</div>` : ''}
-      ${Object.keys(BOOKS).map(b => `<section class="card scroll"><table><thead><tr><th>${BOOKS[b].name}</th><th>Answered</th><th>Accuracy</th><th class="wide">Correct and incorrect</th></tr></thead><tbody>${topicsOf(b).map(p => {
-        const qs = p.ids.map(x => BY_ID[x]), s = tally(qs), n = s.c + s.w;
-        return `<tr><th><a href="#/q/${nextIn(p.ids) || p.ids[0]}">${esc(p.title)}</a></th><td>${n} / ${qs.length}</td><td>${n ? Math.round(100 * s.c / n) + '%' : '–'}</td><td class="wide"><span class="bar" role="img" aria-label="${s.c} correct, ${s.w} incorrect"><i class="c" style="width:${100 * s.c / qs.length}%"></i><i class="w" style="width:${100 * s.w / qs.length}%"></i></span></td></tr>`;
-      }).join('')}</tbody></table></section>`).join('')}
-      <p class="muted">Progress is saved in this browser only.</p></div>`;
+    const t = tally(ALL), tried = t.c + t.w, flags = Object.keys(P.flag).length, acc = s => Math.round(100 * s.c / (s.c + s.w));
+    const stats = TOPS.map(p => ({ p, s: tally(p.ids.map(x => BY_ID[x])) }));
+    const weak = stats.filter(({ s }) => s.c + s.w >= 4 && acc(s) < 75).sort((a, b) => acc(a.s) - acc(b.s)).slice(0, 3);
+    main.innerHTML = `<div class="wrap stack"><section class="summary"><div class="big"><h1>Progress</h1><p><b>${t.c + t.w + t.r}</b> of ${ALL.length} done</p></div>
+        <div class="grow">${split(t, ALL.length)}${legend([['c', t.c, 'correct'], ['w', t.w, 'incorrect'], ['r', t.r, 'answer viewed'], ['n', ALL.length - t.c - t.w - t.r, 'to do']])}
+        <p class="muted">${tried ? `${acc(t)}% of your answers were correct.` : 'Answer some questions and your results will show here.'}</p></div>
+        ${t.w || flags ? `<div class="acts">${t.w ? '<a class="btn main" href="#/browse?s=w">See incorrect questions</a>' : ''}${flags ? `<a class="btn" href="#/browse?s=f">See ${plural(flags, 'bookmark')}</a>` : ''}</div>` : ''}</section>
+      ${weak.length ? `<section><h2 class="sub">Topics to revise</h2><div class="weak">${weak.map(({ p, s }) => `<a class="card" data-sub="${p.b}" href="${esc(link({ b: p.b, p: p.i + 1, s: 'w' }))}"><span class="muted">${BOOKS[p.b].name}</span><strong>${esc(p.title)}</strong><span><b>${acc(s)}%</b> correct, ${s.w} to redo</span></a>`).join('')}</div></section>` : ''}
+      ${Object.keys(BOOKS).map(b => `<section><h2 class="sub">${BOOKS[b].name}</h2><div class="card scroll"><table><thead><tr><th>Topic</th><th class="wide">Results</th><th>Done</th><th>Correct</th></tr></thead><tbody>${stats.filter(x => x.p.b === b).map(({ p, s }) => {
+        const n = s.c + s.w + s.r;
+        return `<tr><th><a href="#/q/${nextIn(p.ids) || p.ids[0]}">${esc(p.title)}</a></th><td class="wide">${split(s, p.ids.length)}</td><td>${n} / ${p.ids.length}</td><td>${s.c + s.w ? acc(s) + '%' : '–'}</td></tr>`;
+      }).join('')}</tbody></table></div></section>`).join('')}
+      <p class="muted">Progress is saved in this browser only. <button class="link" data-act="reset">Reset progress</button></p></div>`;
   }
   function missing() { main.innerHTML = '<div class="wrap"><div class="head"><h1>Page not found</h1></div><a class="btn" href="#/">Go to Home</a></div>'; }
 
