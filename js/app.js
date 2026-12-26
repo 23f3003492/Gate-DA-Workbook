@@ -150,7 +150,7 @@
     const stem = `<div class="stem" role="img" aria-label="${esc(q.x)}" style="--u:${stemU(q)}">${crop(q, q.s[0], q.s[1], 0)}</div>`;
     let ans;
     if (q.t === 'NAT') {
-      ans = `<div class="nat"><label for="nat">Your answer</label><input id="nat" type="text" inputmode="text" autocomplete="off" placeholder="Type a number" value="${esc(resp || '')}"${shown ? ' disabled' : ''}></div>`;
+      ans = `<div class="nat"><label for="nat">Your answer</label><input id="nat" type="text" inputmode="text" autocomplete="off" placeholder="Type a number" value="${esc(resp || '')}"${shown ? ' disabled' : ''}>${shown && !q.bad ? `<p>Answer: <b>${esc(q.a)}</b></p>` : ''}</div>`;
     } else {
       const multi = q.t === 'MSQ';
       ans = `<div class="opts" role="${multi ? 'group' : 'radiogroup'}" aria-label="Options" style="--u:${optU(q)}">` +
@@ -310,15 +310,13 @@
     const q = cur, d = P.done[q.id], i = set.indexOf(q.id), n = i + 1, last = n === set.length, after = topicsOf(q.b)[q.topic.i + 1], review = test !== null;
     const sol = window.SOLUTIONS[q.b][q.n], all = d && !review && doneIn(set) === set.length;
     const note = q.bad ? `<p class="verdict">${d ? q.bad : 'This question has a printing mistake in the workbook, so it is not marked. You can still work it out and look at the answer.'}</p>` : '';
-    const state = !d ? '' : q.bad || d.s === 'r' ? 'seen' : d.s === 'c' ? 'ok' : 'no';
-    const say1 = { '': '', ok: 'Correct', no: `Incorrect. The answer is ${answerText(q)}.`, seen: q.bad ? 'Not marked' : `The answer is ${answerText(q)}.` }[state];
     const fwd = !last ? [qhref(set[n], test), d ? 'Next question' : 'Skip'] : review ? ['#/test/result/' + test, 'Back to result'] : after ? ['#/q/' + (nextIn(after.ids) || after.ids[0]), 'Next topic'] : ['#/', 'Back to Home'];
     $('#qmain').innerHTML = `<article class="sheet-q">
       <header class="qhead"><div><p class="where">${esc(q.topic.title)}, ${esc(q.part.charAt(0).toLowerCase() + q.part.slice(1))}</p><h1>Question ${n} <span>of ${set.length}</span></h1></div>${markBtn('flag', !!P.flag[q.id], 'Bookmarked', 'Bookmark')}${tags(q)}</header>
       <div class="qbody">${questionBody(q, draft, !!d)}${note}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol)}</ol></section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
         ${all ? `<section class="done-all"><h2>Topic complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(q.topic.title)}.</p></section>` : ''}
         <p class="keys"><a href="${pdf(q.b, q.pg)}" target="_blank" rel="noopener">See it in the PDF: question ${q.n}, page ${q.pg}</a><span>Keyboard: <kbd>A</kbd> to <kbd>D</kbd> choose, <kbd>Enter</kbd> check, <kbd>←</kbd> <kbd>→</kbd> move</span></p></div>
-      <div class="qfoot ${state}"><div>${i ? `<a class="btn" href="${qhref(set[i - 1], test)}">Previous</a>` : ''}${say1 ? `<strong class="result">${say1}</strong>` : ''}<span class="gap"></span>
+      <div class="qfoot"><div>${i ? `<a class="btn" href="${qhref(set[i - 1], test)}">Previous</a>` : ''}<span class="gap"></span>
         ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show">Show answer</button>'}
         <a class="btn${d ? ' main' : ''}" href="${fwd[0]}">${fwd[1]}</a>${d || q.bad ? '' : '<button class="btn main" data-act="check">Check answer</button>'}</div></div></article>`;
     paintPanel(); check.sync(); fitText();
