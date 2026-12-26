@@ -253,7 +253,7 @@
   }
 
   /* ---------- practice ----------
-     The panel lists every subject, topic and question, and stays put while the
+     The panel lists every topic and question of the current subject, and stays put while the
      question next to it changes. Reviewing a mock test (?test=n) lists that test instead. */
   let cur = null, draft = '', set = [], test = null;
   const dotFor = (id, n) => `<a class="bub ${cls(id)}" data-id="${id}" href="${qhref(id, test)}" aria-label="Question ${n}, ${describe(id)}">${n}</a>`;
@@ -262,19 +262,19 @@
     test = P.tests[t]?.ids.includes(id) ? +t : null;
     set = test === null ? q.topic.ids : P.tests[test].ids;
     cur = q; draft = P.done[id]?.a || ''; P.last = id; keep();
-    const want = test === null ? 'all' : 'test' + test;
+    const want = test === null ? q.b : 'test' + test;
     if ($('.book')?.dataset.list !== want) {
-      main.innerHTML = `<div class="wrap book" data-list="${want}"><div class="pickbar"><button class="btn" type="button" id="pick" aria-expanded="false" aria-controls="panel"><span id="picked"></span><span class="chg">All questions</span></button></div>
-        <nav class="card qpanel" id="panel" aria-label="Questions">${test === null ? fullPanel() : `<h2>Test questions</h2><div class="pgrid">${set.map((x, k) => dotFor(x, k + 1)).join('')}</div><a class="btn" href="#/test/result/${test}">Back to result</a>`}</nav><div id="qmain"></div></div>`;
+      main.innerHTML = `<div class="wrap book" data-list="${want}"><div class="pickbar"><button class="btn" type="button" id="pick" aria-expanded="false" aria-controls="panel"><span id="picked"></span><span class="chg">See topics</span></button></div>
+        <nav class="card qpanel" id="panel" aria-label="Questions">${test === null ? fullPanel(q.b) : `<h2>Test questions</h2><div class="pgrid">${set.map((x, k) => dotFor(x, k + 1)).join('')}</div><a class="btn" href="#/test/result/${test}">Back to result</a>`}</nav><div id="qmain"></div></div>`;
       $('#pick').onclick = () => { const o = $('#panel').classList.toggle('open'); $('#pick').setAttribute('aria-expanded', o); if (o) { scrollTo(0, $('.pickbar').offsetTop - 60); findHere(); } };
     }
     $('#panel').classList.remove('open'); $('#pick').setAttribute('aria-expanded', false);
     drawPractice(); findHere();
   }
-  function fullPanel() {
-    return `<div class="ptotal"><p><b data-count="all"></b></p><span data-bar="all">${meter(0, 1)}</span><p class="muted" id="split"></p></div>` + Object.keys(BOOKS).map(b => `<section data-sub="${b}"><h2>${BOOKS[b].name}<span class="num" data-count="${b}"></span></h2>${topicsOf(b).map(t =>
+  function fullPanel(b) {
+    return `<div class="ptotal"><div class="phead"><h2>${BOOKS[b].name}</h2><a href="#/">Change subject</a></div><span data-bar="${b}">${meter(0, 1)}</span><p class="muted"><span data-count="${b}"></span><span id="split"></span></p></div>` + topicsOf(b).map(t =>
       `<details data-topic="${t.key}"><summary><span>${t.i + 1}. ${esc(t.title)}</span><span class="num" data-count="${t.key}"></span><span data-bar="${t.key}">${meter(0, 1)}</span></summary>
-        ${LEVELS.map((name, v) => { const ids = t.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${name}</p><div class="pgrid">${ids.map(x => dotFor(x, BY_ID[x].no)).join('')}</div>` : ''; }).join('')}</details>`).join('')}</section>`).join('');
+        ${LEVELS.map((name, v) => { const ids = t.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${name}</p><div class="pgrid">${ids.map(x => dotFor(x, BY_ID[x].no)).join('')}</div>` : ''; }).join('')}</details>`).join('');
   }
   function paintPanel() {
     document.querySelectorAll('#panel .bub').forEach((a, k) => {
@@ -283,9 +283,9 @@
     });
     $('#picked').textContent = test === null ? `${cur.topic.title}, ${doneIn(set)} of ${set.length} done` : 'Test result';
     if (test !== null) return;
-    const show = (key, ids) => { const d = doneIn(ids); $(`[data-count="${key}"]`).textContent = key === 'all' ? `${d} of ${ids.length} questions done` : `${d}/${ids.length}`; $(`[data-bar="${key}"] i`)?.style.setProperty('width', `${100 * d / ids.length}%`); };
-    show('all', ALL.map(q => q.id)); for (const b in BOOKS) $(`[data-count="${b}"]`).textContent = `${doneIn(ALL.filter(q => q.b === b).map(q => q.id))}/${ALL.filter(q => q.b === b).length}`;
-    TOPS.forEach(t => show(t.key, t.ids)); const t = tally(ALL); $('#split').textContent = `${t.c} correct, ${t.w} incorrect`;
+    const b = cur.b, mine = ALL.filter(q => q.b === b), t = tally(mine);
+    const show = (key, ids, words) => { const d = doneIn(ids); $(`[data-count="${key}"]`).textContent = words ? `${d} of ${ids.length} done` : `${d}/${ids.length}`; $(`[data-bar="${key}"] i`).style.width = `${100 * d / ids.length}%`; };
+    show(b, mine.map(q => q.id), true); topicsOf(b).forEach(x => show(x.key, x.ids)); $('#split').textContent = `, ${t.c} correct, ${t.w} incorrect`;
   }
   /* Open the current topic in the panel and bring the current question into view. */
   function findHere() {
@@ -295,7 +295,7 @@
     else if (p.classList.contains('open')) scrollBy(0, d.getBoundingClientRect().top - 90);
   }
   function drawPractice() {
-    const q = cur, d = P.done[q.id], i = set.indexOf(q.id), n = i + 1, last = n === set.length, after = TOPS[TOPS.indexOf(q.topic) + 1], review = test !== null;
+    const q = cur, d = P.done[q.id], i = set.indexOf(q.id), n = i + 1, last = n === set.length, after = topicsOf(q.b)[q.topic.i + 1], review = test !== null;
     const sol = window.SOLUTIONS[q.b][q.n], all = d && !review && doneIn(set) === set.length;
     const verdict = !d ? (q.bad ? '<p class="verdict r">This question has a printing mistake in the workbook, so it is not marked. You can still work it out and look at the answer.</p>' : '') : q.bad ? `<p class="verdict r">${q.bad}</p>` : d.s === 'c' ? `<p class="verdict c">Correct. The answer is ${answerText(q)}.</p>`
       : d.s === 'w' ? `<p class="verdict w">Incorrect. The answer is ${answerText(q)}.</p>` : `<p class="verdict r">The answer is ${answerText(q)}.</p>`;

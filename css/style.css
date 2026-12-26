@@ -161,9 +161,10 @@ a.more { width: fit-content; }
 /* question page: panel with every topic and question */
 .book { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 0 22px; align-items: start; padding-top: 20px; }
 .qpanel { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 14px; }
-.qpanel h2 { display: flex; justify-content: space-between; gap: 10px; padding: 16px 8px 8px; font-size: 1.05rem; font-weight: 720; } .qpanel section + section { border-top: 1px solid var(--line); margin-top: 10px; }
+.qpanel h2 { padding: 16px 8px 8px; font-size: 1.05rem; font-weight: 720; }
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; } .phead h2 { padding: 0; font-size: 1.15rem; } .phead a { font-size: .88rem; font-weight: 580; }
 .qpanel .num { color: var(--muted); font: 500 .88rem var(--font); letter-spacing: 0; }
-.ptotal { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 14px 8px 12px; border-bottom: 1px solid var(--line); } .ptotal .meter { margin: 8px 0 6px; } .ptotal .muted { font-size: .88rem; }
+.ptotal { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 14px 8px 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line); } .ptotal .meter { margin: 8px 0 6px; } .ptotal .muted { font-size: .88rem; }
 .qpanel details { border-radius: 10px; } .qpanel details[open] { background: var(--sunk); padding-bottom: 10px; margin: 2px 0; }
 .qpanel summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 9px 8px; border-radius: 10px; font-size: .95rem; line-height: 1.3; cursor: pointer; list-style: none; } .qpanel summary::-webkit-details-marker { display: none; }
 .qpanel summary:hover { background: var(--sunk); color: var(--accent); } .qpanel details[open] summary { font-weight: 660; }
