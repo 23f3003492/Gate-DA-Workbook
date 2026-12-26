@@ -195,12 +195,17 @@
   /* One bar split into correct, incorrect and viewed; the rest is still to do. */
   const split = (t, n) => `<span class="split" aria-hidden="true">${['c', 'w', 'r'].map(k => t[k] ? `<i class="${k}" style="width:${100 * t[k] / n}%"></i>` : '').join('')}</span>`;
   const legend = rows => `<ul class="legend">${rows.map(([k, n, w]) => `<li class="k ${k}"><b>${n}</b> ${w}</li>`).join('')}</ul>`;
+  /* One dot per question, 20 to a column, in study order. Answered questions are bright. */
+  function dots() {
+    const d = {}; ALL.forEach((q, i) => { const k = q.b + (P.done[q.id] ? ' on' : ''); d[k] = (d[k] || '') + `M${Math.floor(i / 20) * 14 + 7} ${i % 20 * 14 + 7}h0`; });
+    return `<figure class="dots${first ? ' wave' : ''}"><svg viewBox="0 0 588 280" aria-hidden="true">${Object.keys(d).map(k => `<path class="${k}" d="${d[k]}"/>`).join('')}</svg><figcaption>Every dot is a question. It lights up when you answer it.</figcaption></figure>`;
+  }
   function home() {
     // On phones only one subject starts open: the one used last.
     const last = BY_ID[P.last]?.b || 'la', count = b => ALL.filter(x => x.b === b);
-    main.innerHTML = `<section class="hello"><div class="wrap"><h1>GATE DA practice workbook</h1>
+    main.innerHTML = `<section class="hello"><div class="wrap"><div><h1>GATE DA practice workbook</h1>
         <p>${ALL.length} questions in topic order, from easy to hard. Every one has a step-by-step solution.</p>
-        <button class="btn" data-act="books">Get the PDF workbooks</button></div></section>
+        <button class="btn" data-act="books">Get the PDF workbooks</button></div>${dots()}</div></section>
       <div class="wrap"><h2 class="sec">Pick a topic</h2>
       <div class="subjects">${Object.keys(BOOKS).map(b => {
         const n = count(b).length, d = doneIn(count(b).map(x => x.id)), open = b === last;
