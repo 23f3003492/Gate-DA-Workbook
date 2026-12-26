@@ -45,7 +45,7 @@
   const topicsOf = b => window.COURSE[b].map(m => m.title);
   const doneIn = ids => ids.filter(id => P.done[id]).length;
   const nextLesson = b => LESSONS.find(l => (!b || l.b === b) && doneIn(l.ids) < l.ids.length);
-  const qhref = (id, key) => `#/q/${id}${key ? '?in=' + key : ''}`;
+  const qhref = (id, test) => `#/q/${id}${test == null ? '' : '?test=' + test}`;
   /* Lesson text: _x and ^x become sub/superscripts, [a b; c d] a matrix, `…` maths. */
   const maths = s => esc(s).replace(/\[([^\[\]]*; [^\[\]]*)\]/g, (_, t) => { const r = t.split('; ').map(x => x.trim().split(/\s+/)); return `<span class="mat" style="grid-template-columns:repeat(${r[0].length},auto)">${r.flat().map(c => `<span>${c}</span>`).join('')}</span>`; })
     .replace(/_\{([^}]*)\}|_([^\s])/g, (_, a, b) => `<sub>${a || b}</sub>`).replace(/\^\{([^}]*)\}|\^([^\s])/g, (_, a, b) => `<sup>${a || b}</sup>`)
@@ -138,8 +138,8 @@
 
   /* ---------- question markup shared by practice and test ---------- */
   function questionBody(q, resp, shown) {
-    const refer = q.r ? `<p class="refer">This question builds on <a href="${qhref(`${q.b}-${q.r}`, BY_ID[`${q.b}-${q.r}`].lesson.key)}">Question ${q.r}</a>.</p>` : '';
-    const stem = `<button class="stem" type="button" data-act="zoom" aria-label="Enlarge question. ${esc(q.x)}" style="--u:${stemU(q)}">${crop(q, q.s[0], q.s[1], 0)}</button>`;
+    const refer = q.r ? `<p class="refer">This question builds on <a href="#/q/${q.b}-${q.r}">an earlier question</a> (no. ${q.r} in the workbook).</p>` : '';
+    const stem = `<div class="stem" role="img" aria-label="${esc(q.x)}" style="--u:${stemU(q)}">${crop(q, q.s[0], q.s[1], 0)}</div>`;
     let ans;
     if (q.t === 'NAT') {
       ans = `<div class="nat"><label for="nat">Your answer</label><input id="nat" type="text" inputmode="text" autocomplete="off" placeholder="Type a number" value="${esc(resp || '')}"${shown ? ' disabled' : ''}></div>`;
@@ -161,68 +161,54 @@
     if (q.t === 'MCQ') return cur === L ? '' : L;
     return cur.includes(L) ? cur.replace(L, '') : [...cur, L].sort().join('');
   }
-  function zoom(q) {
-    dlg.className = 'zoom';
-    dlg.innerHTML = `<div class="pan" style="--u:${Math.max(0.5, BOOKS[q.b].scale * 1.25)}px" tabindex="0">${crop(q, q.s[0], q.s[1], 0)}</div><button class="btn" data-act="close">Close</button>`;
-    dlg.showModal();
-  }
   function ask(title, text, yes, fn) {
     dlg.className = '';
     dlg.innerHTML = `<h2>${title}</h2><p>${text}</p><div class="acts"><button class="btn main" data-act="yes">${yes}</button><button class="btn" data-act="close">Cancel</button></div>`;
     dlg.onYes = fn; dlg.showModal();
   }
 
-  /* ---------- home ---------- */
+  /* ---------- learn: home, subject, lesson ----------
+     One path: Home > subject > lesson > questions. Every page below Home
+     starts with a trail that shows where you are and leads back up. */
+  const trail = (...steps) => `<nav class="crumb" aria-label="You are here">${steps.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`;
+  const meter = (d, n) => `<span class="meter" aria-hidden="true"><i style="width:${100 * d / n}%"></i></span>`;
   function home() {
     const started = Object.keys(P.done).length > 0, next = nextLesson(BY_ID[P.last]?.b) || nextLesson() || LESSONS[0];
-    main.innerHTML = `<div class="wrap">
-      <section class="hero"><div><h1>Learn it.<br>Then solve it.</h1>
-        <p>GATE Data Science &amp; AI 2027 from the basics: ${LESSONS.length} short lessons in order, and ${ALL.length} questions that go from easy to hard. You only need school maths to begin.</p></div>
-        <div class="acts"><a class="btn main" href="${next.href}">${started ? `Continue: ${esc(next.title)}` : 'Start with lesson 1'}</a><a class="btn" href="#/test">${T ? 'Resume mock test' : 'Take a mock test'}</a></div></section>
-      <section class="sheet" aria-label="Answer sheet"><div class="cols">${Object.keys(BOOKS).map(b => {
-        const qs = ALL.filter(q => q.b === b), t = tally(qs), n = k => qs.filter(q => q.t === k).length, todo = qs.find(q => !P.done[q.id]) || qs[0];
-        return `<div class="col"><h2>${BOOKS[b].name}</h2><p class="meta">${n('MCQ')} MCQ, ${n('MSQ')} MSQ, ${n('NAT')} NAT</p>
-          <div class="dots">${qs.map(q => `<a href="#/q/${q.id}" class="${cls(q.id)}" title="Question ${q.n}, ${q.p}" aria-label="Question ${q.n}, ${describe(q.id)}"></a>`).join('')}</div>
-          <div class="acts"><span class="muted num">${t.c + t.w + t.r} of ${qs.length} done</span><a class="btn" href="#/q/${todo.id}">${t.c + t.w + t.r ? 'Next unanswered' : 'Start'}</a></div></div>`;
-      }).join('')}</div>
-      <div class="key"><span>Not attempted</span><span class="c">Correct</span><span class="w">Incorrect</span><span class="r">Answer viewed</span><span class="f">Bookmarked</span></div></section>
-      <h2 class="sec">Your learning path</h2>
-      <div class="topics">${Object.keys(BOOKS).map(b => `<div><h3>${BOOKS[b].name}</h3><ol>${window.COURSE[b].map((m, i) => {
-        const ids = m.lessons.flatMap(l => l.ids), d = doneIn(ids);
-        return `<li><a href="${m.lessons[0].href}"><span>${i + 1}. ${esc(m.title)}</span><span class="num">${d ? `${d} / ` : ''}${ids.length}</span></a></li>`;
-      }).join('')}</ol></div>`).join('')}</div></div>`;
+    main.innerHTML = `<div class="wrap"><section class="hello"><h1>Learn GATE DA step by step</h1>
+        <p>Pick a subject, read a short lesson, then solve its questions from easy to hard.</p></section>
+      <section class="card resume"><div><p class="muted">${started ? 'Continue where you left off' : 'New here? Begin with this lesson'}</p><h2>${esc(next.title)}</h2><p class="muted">${BOOKS[next.b].name}</p></div><a class="btn main" href="${next.href}">${started ? 'Continue lesson' : 'Start lesson'}</a></section>
+      <h2 class="sec">Subjects</h2>
+      <div class="subjects">${Object.keys(BOOKS).map((b, i) => {
+        const ids = ALL.filter(q => q.b === b).map(q => q.id), d = doneIn(ids);
+        return `<section class="card subject"><h3>${i + 1}. ${BOOKS[b].name}</h3><p>${BOOKS[b].why}</p>
+          <div class="foot-row">${meter(d, ids.length)}<p class="muted">${d} of ${ids.length} questions done</p><a class="btn" href="#/learn/${b}">See ${LESSONS.filter(l => l.b === b).length} lessons</a></div></section>`;
+      }).join('')}</div></div>`;
   }
-
-  /* ---------- learn ---------- */
-  function learn(b) {
-    if (!BOOKS[b]) b = BY_ID[P.last]?.b || 'la';
+  function subject(b) {
     const next = nextLesson(b);
-    main.innerHTML = `<div class="wrap"><div class="head"><h1>Learn</h1></div>
-      <nav class="tabs" aria-label="Subjects">${Object.keys(BOOKS).map((k, i) => `<a href="#/learn/${k}"${k === b ? ' aria-current="page"' : ''}>${i + 1}. ${BOOKS[k].name}</a>`).join('')}</nav>
-      <p class="lead">${BOOKS[b].why}</p>
+    main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[b].name])}<div class="head"><h1>${BOOKS[b].name}</h1></div>
+      <p class="lead">Do the topics from top to bottom. Choose a lesson to open it.</p>
       <ol class="path">${window.COURSE[b].map((m, i) => `<li class="card mod"><div><span class="step">${i + 1}</span><h2>${esc(m.title)}</h2><p class="muted">${esc(m.about)}</p></div>
         <ol>${m.lessons.map(l => { const d = doneIn(l.ids), n = l.ids.length; return `<li><a href="${l.href}"${l === next ? ' class="now"' : ''}><span class="tick${d === n ? ' full' : ''}" style="--p:${100 * d / n}%" aria-hidden="true"></span><span>${esc(l.title)}${l === next ? '<em>Up next</em>' : ''}</span><span class="muted">${d ? `${d} of ${n} done` : plural(n, 'question')}</span></a></li>`; }).join('')}</ol></li>`).join('')}</ol></div>`;
   }
   function lesson(l) {
-    const at = LESSONS.indexOf(l), prev = LESSONS[at - 1], next = LESSONS[at + 1], t = tally(l.ids.map(x => BY_ID[x])), d = t.c + t.w + t.r;
-    const go = l.ids.find(x => !P.done[x]) || l.ids[0];
-    main.innerHTML = `<div class="wrap play"><article class="card note-card"><p class="crumb"><a href="#/learn/${l.b}">${BOOKS[l.b].name}</a> / ${esc(l.module.title)}</p>
+    const n = l.ids.length, d = doneIn(l.ids), go = l.ids.find(x => !P.done[x]) || l.ids[0];
+    const label = !d ? `Solve the ${plural(n, 'question')}` : d < n ? `Continue at question ${l.ids.indexOf(go) + 1}` : 'Review the questions';
+    main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[l.b].name, '#/learn/' + l.b], [l.title])}<div class="play"><article class="card note-card">
       <h1>${esc(l.title)}</h1><p class="idea">${maths(l.idea)}</p>
       <h2>Key facts</h2><ul class="rules">${l.rules.map(r => `<li>${maths(r)}</li>`).join('')}</ul>
       <h2>Worked example</h2><p class="eg">${maths(l.example)}</p>
       <h2>Common mistake</h2><p>${maths(l.trap)}</p>
-      <div class="hop">${prev ? `<a href="${prev.href}"><span>Previous lesson</span>${esc(prev.title)}</a>` : '<span></span>'}${next ? `<a href="${next.href}"><span>Next lesson</span>${esc(next.title)}</a>` : ''}</div></article>
-      <aside class="card rail"><h2>Practice</h2><p class="muted">${d ? `${d} of ${l.ids.length} done, ${t.c} correct.` : `${plural(l.ids.length, 'question')}, from easy to hard.`}</p>
-        ${LEVELS.map((n, v) => { const ids = l.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<h3>${n}</h3><div class="rev">${ids.map(x => `<a class="bub ${cls(x)}" href="${qhref(x, l.key)}" aria-label="Question ${l.ids.indexOf(x) + 1}, ${describe(x)}">${l.ids.indexOf(x) + 1}</a>`).join('')}</div>` : ''; }).join('')}
-        <a class="btn main" href="${qhref(go, l.key)}">${!d ? 'Start practice' : d < l.ids.length ? 'Continue practice' : 'Review questions'}</a></aside></div>`;
+      <div class="then"><p>Finished reading?</p><a class="btn main" href="#/q/${go}">${label}</a></div></article>
+      <aside class="card rail"><h2>Questions in this lesson</h2><p class="muted">${d} of ${n} done</p>
+        ${LEVELS.map((name, v) => { const ids = l.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<h3>${name}</h3><div class="rev">${ids.map(x => `<a class="bub ${cls(x)}" href="#/q/${x}" aria-label="Question ${l.ids.indexOf(x) + 1}, ${describe(x)}">${l.ids.indexOf(x) + 1}</a>`).join('')}</div>` : ''; }).join('')}</aside></div></div>`;
   }
 
   /* ---------- browse ---------- */
-  let set = null, setLabel = '', setHref = '', setLesson = null;
   function browse(f) {
     const opt = (v, l, cur) => `<option value="${esc(v)}"${v === (cur || '') ? ' selected' : ''}>${esc(l)}</option>`;
     const topics = (f.b ? [f.b] : Object.keys(BOOKS)).map(b => `<optgroup label="${esc(BOOKS[b].name)}">${topicsOf(b).map(p => opt(p, p, f.p)).join('')}</optgroup>`).join('');
-    main.innerHTML = `<div class="wrap"><div class="head"><h1>Questions</h1><p class="muted" id="count" role="status"></p></div>
+    main.innerHTML = `<div class="wrap"><div class="head"><h1>All questions</h1><p class="muted" id="count" role="status"></p></div>
       <form class="filters" id="filters" role="search">
         <select name="b" aria-label="Workbook">${opt('', 'All workbooks', f.b)}${Object.keys(BOOKS).map(b => opt(b, BOOKS[b].name, f.b)).join('')}</select>
         <select name="t" aria-label="Question type">${opt('', 'All types', f.t)}${Object.keys(TYPES).map(t => opt(t, t, f.t)).join('')}</select>
@@ -238,49 +224,49 @@
     const hits = ALL.filter(q => (!f.b || q.b === f.b) && (!f.t || q.t === f.t) && (!f.p || q.p === f.p) && (!f.l || q.lv + 1 === +f.l) &&
       (!f.s || (f.s === 'f' ? P.flag[q.id] : f.s === 'new' ? !P.done[q.id] : P.done[q.id]?.s === f.s)) &&
       (!term || (/^\d+$/.test(term) ? q.n === +term : term.split(/\s+/).every(w => q.find.includes(w)))));
-    set = hits.map(q => q.id);
-    setLesson = null; setLabel = [f.p || (f.b && BOOKS[f.b].name), f.l && LEVELS[f.l - 1], f.t, f.s && STATUS[f.s], term && `“${f.q.trim()}”`].filter(Boolean).join(', ') || 'All questions';
-    setHref = link(f);
     $('#count').textContent = plural(hits.length, 'question');
     const el = $('#results');
-    el.innerHTML = hits.length ? `<div class="list">${hits.slice(0, shown).map(q => `<a class="row" href="#/q/${q.id}" aria-label="${BOOKS[q.b].name} question ${q.n}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
+    el.innerHTML = hits.length ? `<div class="list">${hits.slice(0, shown).map(q => `<a class="row" href="#/q/${q.id}" aria-label="${BOOKS[q.b].name} workbook question ${q.n}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
         <span class="bub ${cls(q.id)}">${q.n}</span><span class="peek" style="--u:min(.4px, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
         <span class="side"><b>${esc(q.p)}</b>${f.b ? '' : BOOKS[q.b].name + ', '}${LEVELS[q.lv]}, ${q.t}</span></a>`).join('')}</div>${hits.length > shown ? '<button class="btn more" type="button">Show more questions</button>' : ''}`
       : `<div class="card empty"><p>No questions match these filters.</p><a class="btn" href="#/browse">Clear filters</a></div>`;
     const more = $('.more', el); if (more) more.onclick = () => results(f, shown + 100);
   }
 
-  const PREV = '<span class="long">Previous</span><span class="short" aria-hidden="true">←</span>', NEXT = '<span class="long">Next</span><span class="short" aria-hidden="true">→</span>';
-
-  /* ---------- practice ---------- */
-  let cur = null, draft = '';
-  function practice(id, key) {
+  /* ---------- practice ----------
+     A question always opens inside its lesson, wherever the link was.
+     The one exception is reviewing a mock test (?test=n). */
+  let cur = null, draft = '', set = [], test = null;
+  function practice(id, t) {
     const q = BY_ID[id]; if (!q) return missing();
-    if (LESSON[key]?.ids.includes(id)) { setLesson = LESSON[key]; set = setLesson.ids; setLabel = setLesson.title; setHref = setLesson.href; }
-    else if (setLesson) { setLesson = null; set = null; }
-    if (!set || !set.includes(id)) { set = ALL.filter(x => x.b === q.b).map(x => x.id); setLabel = BOOKS[q.b].name; setHref = link({ b: q.b }); }
+    test = P.tests[t]?.ids.includes(id) ? +t : null;
+    set = test === null ? q.lesson.ids : P.tests[test].ids;
     cur = q; draft = P.done[id]?.a || ''; P.last = id; keep();
     drawPractice();
   }
   function drawPractice() {
-    const q = cur, d = P.done[q.id], i = set.indexOf(q.id), t = tally(set.map(x => BY_ID[x]));
-    const top = $('.pal')?.scrollTop, L = setLesson, key = L?.key, after = L && LESSONS[LESSONS.indexOf(L) + 1];
-    const bubble = (x, k) => `<a class="bub ${cls(x)}" href="${qhref(x, key)}"${x === q.id ? ' aria-current="true"' : ''} aria-label="${L ? 'Question ' + (k + 1) : BOOKS[BY_ID[x].b].name + ' question ' + BY_ID[x].n}, ${describe(x)}">${L ? k + 1 : BY_ID[x].n}</a>`;
-    const pal0 = L ? LEVELS.map((n, v) => { const ids = set.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${n}</p>` + ids.map(x => bubble(x, set.indexOf(x))).join('') : ''; }).join('') : set.map(bubble).join('');
+    const q = cur, d = P.done[q.id], i = set.indexOf(q.id), L = q.lesson, n = i + 1, last = n === set.length, after = LESSONS[LESSONS.indexOf(L) + 1];
+    const top = $('.pal')?.scrollTop, inTestReview = test !== null;
     const verdict = !d ? '' : d.s === 'c' ? `<p class="verdict c">Correct. The answer is ${answerText(q)}.</p>`
       : d.s === 'w' ? `<p class="verdict w">Incorrect. The answer is ${answerText(q)}.</p>` : `<p class="verdict r">The answer is ${answerText(q)}.</p>`;
-    main.innerHTML = `<div class="wrap play"><article class="card">
-      <div class="qhead"><h1>${BOOKS[q.b].name} ${q.n}</h1><span class="info">${esc(q.p)}, ${LEVELS[q.lv].toLowerCase()} level<br>${marksInfo(q)}</span><button class="btn${P.flag[q.id] ? ' flagged' : ''}" data-act="flag" aria-pressed="${!!P.flag[q.id]}">${P.flag[q.id] ? 'Bookmarked' : 'Bookmark'}</button></div>
+    const bubble = x => `<a class="bub ${cls(x)}" href="${qhref(x, test)}"${x === q.id ? ' aria-current="true"' : ''} aria-label="Question ${set.indexOf(x) + 1}, ${describe(x)}">${set.indexOf(x) + 1}</a>`;
+    const pal = inTestReview ? set.map(bubble).join('') : LEVELS.map((name, v) => { const ids = set.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${name}</p>${ids.map(bubble).join('')}` : ''; }).join('');
+    const back = inTestReview ? ['Test result', '#/test/result/' + test] : [L.title, L.href];
+    const fwd = !last ? [qhref(set[n], test), d ? 'Next question' : 'Skip'] : inTestReview ? [back[1], 'Back to result'] : after ? [after.href, 'Next lesson'] : ['#/', 'Back to Home'];
+    main.innerHTML = `<div class="wrap">${inTestReview ? trail(['Mock test', '#/test'], back, [`Question ${n}`]) : trail(['Home', '#/'], [BOOKS[q.b].name, '#/learn/' + q.b], back, [`Question ${n}`])}
+      <div class="play"><article class="card">
+      <div class="qhead"><h1>Question ${n} of ${set.length}</h1><span class="info">${LEVELS[q.lv]} level<br>${marksInfo(q)}</span><button class="btn${P.flag[q.id] ? ' flagged' : ''}" data-act="flag" aria-pressed="${!!P.flag[q.id]}">${P.flag[q.id] ? 'Bookmarked' : 'Bookmark'}</button></div>
       <div class="qbody">${questionBody(q, draft, !!d)}${verdict}</div>
-      <div class="qfoot"><a class="btn" ${i > 0 ? `href="${qhref(set[i - 1], key)}"` : 'aria-disabled="true" style="visibility:hidden"'} aria-label="Previous">${PREV}</a><span class="gap"></span>
-        ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show" aria-label="Show answer">Show<span class="long">&nbsp;answer</span></button><button class="btn main" data-act="check" aria-label="Check answer">Check<span class="long">&nbsp;answer</span></button>'}
-        ${i < set.length - 1 ? `<a class="btn${d ? ' main' : ''}" href="${qhref(set[i + 1], key)}" aria-label="Next">${NEXT}</a>` : after ? `<a class="btn${d ? ' main' : ''}" href="${after.href}">Next lesson</a>` : ''}</div></article>
-      <aside class="card rail"><h2>${esc(setLabel)}</h2><p class="muted">${i + 1} of ${set.length}. ${t.c} correct, ${t.w} incorrect. <a href="${esc(setHref)}">${L ? 'Read the lesson' : 'View list'}</a></p>${L ? '' : `<p class="muted">Stuck? Read <a href="${q.lesson.href}">${esc(q.lesson.title)}</a>.</p>`}
-        <div class="pal">${pal0}</div>
-        <p class="keys"><kbd>A</kbd> to <kbd>D</kbd> choose, <kbd>Enter</kbd> check, <kbd>←</kbd> <kbd>→</kbd> move, <kbd>Shift</kbd> <kbd>B</kbd> bookmark</p></aside></div>`;
-    const pal = $('.pal'), c = $('[aria-current]', pal);
-    if (top != null) pal.scrollTop = top;
-    if (c.offsetTop - pal.offsetTop < pal.scrollTop || c.offsetTop - pal.offsetTop > pal.scrollTop + pal.clientHeight - 44) pal.scrollTop = c.offsetTop - pal.offsetTop - pal.clientHeight / 2;
+      <div class="qfoot">${i ? `<a class="btn" href="${qhref(set[i - 1], test)}">Previous</a>` : ''}<span class="gap"></span>
+        ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show">Show answer</button><button class="btn main" data-act="check">Check answer</button>'}
+        <a class="btn${d ? ' main' : ''}" href="${fwd[0]}">${fwd[1]}</a></div></article>
+      <aside class="card rail"><h2>${esc(back[0])}</h2><p class="muted">${doneIn(set)} of ${set.length} done</p>
+        <div class="pal">${pal}</div><a class="btn" href="${back[1]}">${inTestReview ? 'Back to result' : 'Back to lesson notes'}</a>
+        <p class="keys">Keyboard: <kbd>A</kbd> to <kbd>D</kbd> choose, <kbd>Enter</kbd> check, <kbd>←</kbd> <kbd>→</kbd> move</p>
+        <p class="muted src">${BOOKS[q.b].name} workbook, no. ${q.n}</p></aside></div></div>`;
+    const el = $('.pal'), c = $('[aria-current]', el);
+    if (top != null) el.scrollTop = top;
+    const y = c.offsetTop - el.offsetTop; if (y < el.scrollTop || y > el.scrollTop + el.clientHeight - 44) el.scrollTop = y - el.clientHeight / 2;
     check.sync(); fitText();
   }
   function check() {
@@ -321,10 +307,11 @@
     main.innerHTML = `<div class="wrap play running"><article class="card">
       <div class="qhead"><h1>Question ${T.i + 1} of ${T.ids.length}</h1><span class="info">${BOOKS[q.b].name}<br>${marksInfo(q)}</span><button class="btn${T.flag[q.id] ? ' flagged' : ''}" data-act="tflag" aria-pressed="${!!T.flag[q.id]}">${T.flag[q.id] ? 'Marked for review' : 'Mark for review'}</button></div>
       <div class="qbody">${questionBody(q, T.resp[q.id], false)}</div>
-      <div class="qfoot"><button class="btn" data-go="${T.i - 1}"${T.i ? '' : ' disabled'} aria-label="Previous">${PREV}</button><button class="btn" data-act="clear">Clear</button><span class="gap"></span><button class="btn main" ${T.i < T.ids.length - 1 ? `data-go="${T.i + 1}">Next` : 'data-act="submit">Submit test'}</button></div></article>
+      <div class="qfoot"><button class="btn" data-go="${T.i - 1}"${T.i ? '' : ' disabled'}>Previous</button><button class="btn" data-act="clear">Clear answer</button><span class="gap"></span><button class="btn main" ${T.i < T.ids.length - 1 ? `data-go="${T.i + 1}">Next question` : 'data-act="submit">Submit test'}</button></div></article>
       <aside class="card rail"><h2>Time left</h2><p class="clock" id="clock" role="timer"></p><p class="muted num" id="answered">${answered} of ${T.ids.length} answered</p>
         <div class="pal">${T.ids.map((x, i) => `<button type="button" class="bub ${valid(BY_ID[x], T.resp[x]) ? 'a' : ''} ${T.flag[x] ? 'f' : ''}" data-go="${i}"${i === T.i ? ' aria-current="true"' : ''} aria-label="Question ${i + 1}${valid(BY_ID[x], T.resp[x]) ? ', answered' : ''}${T.flag[x] ? ', marked for review' : ''}">${i + 1}</button>`).join('')}</div>
         <button class="btn" data-act="submit">Submit test</button></aside></div>`;
+    const now = $('.pal [aria-current]'); $('.pal').scrollLeft = now.offsetLeft - $('.pal').offsetLeft - $('.pal').clientWidth / 2;
     fitText(); tick(); clearInterval(timer); timer = setInterval(tick, 500);
   }
   function tick() {
@@ -350,25 +337,25 @@
     const t = P.tests[i]; if (!t) return missing();
     const st = id => !valid(BY_ID[id], t.resp[id]) ? '' : correct(BY_ID[id], t.resp[id]) ? 'c' : 'w';
     const tried = t.ids.filter(st).length;
-    setLesson = null; set = t.ids; setLabel = 'Mock test review'; setHref = `#/test/result/${i}`;
-    main.innerHTML = `<div class="wrap stack"><div class="head"><h1>Test result</h1><a class="btn" href="#/test">New test</a></div>
+    main.innerHTML = `<div class="wrap stack">${trail(['Mock test', '#/test'], ['Test result'])}<div class="head" style="margin-top:0"><h1>Test result</h1><a class="btn" href="#/test">Take another test</a></div>
       <dl class="card score" style="margin-top:0"><div><dt>Score</dt><dd>${t.score} <small>/ ${t.max}</small></dd></div><div><dt>Correct</dt><dd>${t.correct}</dd></div><div><dt>Incorrect</dt><dd>${tried - t.correct}</dd></div><div><dt>Not answered</dt><dd>${t.ids.length - tried}</dd></div><div><dt>Accuracy</dt><dd>${tried ? Math.round(100 * t.correct / tried) + '%' : 'None'}</dd></div></dl>
-      ${Object.keys(BOOKS).filter(b => t.ids.some(id => BY_ID[id].b === b)).map(b => `<section class="card"><div class="qhead"><h2 style="font-size:1.1rem">${BOOKS[b].name}</h2></div><div class="rev">${t.ids.map((id, k) => BY_ID[id].b === b ? `<a class="bub big ${st(id)}" href="#/q/${id}" aria-label="Test question ${k + 1}, ${STATUS[st(id) || 'new']}">${k + 1}</a>` : '').join('')}</div></section>`).join('')}
-      <p class="muted">Green is correct, red is incorrect, empty is not answered. Select a bubble to review the question.</p></div>`;
+      ${Object.keys(BOOKS).filter(b => t.ids.some(id => BY_ID[id].b === b)).map(b => `<section class="card"><div class="qhead"><h2 style="font-size:1.1rem">${BOOKS[b].name}</h2></div><div class="rev">${t.ids.map((id, k) => BY_ID[id].b === b ? `<a class="bub big ${st(id)}" href="${qhref(id, i)}" aria-label="Test question ${k + 1}, ${STATUS[st(id) || 'new']}">${k + 1}</a>` : '').join('')}</div></section>`).join('')}
+      <p class="muted">Green is correct, red is incorrect, empty is not answered. Choose a number to review that question.</p></div>`;
   }
 
   /* ---------- progress ---------- */
   function progress() {
     const t = tally(ALL), tried = t.c + t.w, flags = Object.keys(P.flag).length;
     main.innerHTML = `<div class="wrap stack"><div class="head"><h1>Progress</h1><button class="link" data-act="reset">Reset progress</button></div>
-      <dl class="card score" style="margin-top:0"><div><dt>Answered</dt><dd>${tried} <small>/ ${ALL.length}</small></dd></div><div><dt>Accuracy</dt><dd>${tried ? Math.round(100 * t.c / tried) + '%' : 'None yet'}</dd></div><div><dt>To retry</dt><dd>${t.w ? `<a href="#/browse?s=w">${t.w}</a>` : 0}</dd></div><div><dt>Bookmarked</dt><dd>${flags ? `<a href="#/browse?s=f">${flags}</a>` : 0}</dd></div></dl>
-      ${Object.keys(BOOKS).map(b => `<section class="card scroll"><table><thead><tr><th>${BOOKS[b].name}</th><th>Answered</th><th>Accuracy</th><th>Correct and incorrect</th></tr></thead><tbody>${topicsOf(b).map(p => {
+      <dl class="card score" style="margin-top:0"><div><dt>Answered</dt><dd>${tried} <small>/ ${ALL.length}</small></dd></div><div><dt>Accuracy</dt><dd>${tried ? Math.round(100 * t.c / tried) + '%' : 'None yet'}</dd></div><div><dt>Incorrect</dt><dd>${t.w}</dd></div><div><dt>Bookmarked</dt><dd>${flags}</dd></div></dl>
+      ${t.w || flags ? `<div class="acts">${t.w ? '<a class="btn" href="#/browse?s=w">See incorrect questions</a>' : ''}${flags ? '<a class="btn" href="#/browse?s=f">See bookmarked questions</a>' : ''}</div>` : ''}
+      ${Object.keys(BOOKS).map(b => `<section class="card scroll"><table><thead><tr><th>${BOOKS[b].name}</th><th>Answered</th><th>Accuracy</th><th class="wide">Correct and incorrect</th></tr></thead><tbody>${topicsOf(b).map(p => {
         const qs = ALL.filter(q => q.b === b && q.p === p), s = tally(qs), n = s.c + s.w;
-        return `<tr><th><a href="${esc(link({ b, p }))}">${esc(p)}</a></th><td>${n} / ${qs.length}</td><td>${n ? Math.round(100 * s.c / n) + '%' : '–'}</td><td><span class="bar" role="img" aria-label="${s.c} correct, ${s.w} incorrect"><i class="c" style="width:${100 * s.c / qs.length}%"></i><i class="w" style="width:${100 * s.w / qs.length}%"></i></span></td></tr>`;
+        return `<tr><th>${esc(p)}</th><td>${n} / ${qs.length}</td><td>${n ? Math.round(100 * s.c / n) + '%' : '–'}</td><td class="wide"><span class="bar" role="img" aria-label="${s.c} correct, ${s.w} incorrect"><i class="c" style="width:${100 * s.c / qs.length}%"></i><i class="w" style="width:${100 * s.w / qs.length}%"></i></span></td></tr>`;
       }).join('')}</tbody></table></section>`).join('')}
       <p class="muted">Progress is saved in this browser only.</p></div>`;
   }
-  function missing() { main.innerHTML = '<div class="wrap"><div class="head"><h1>Page not found</h1></div><a class="btn" href="#/">Go to the answer sheet</a></div>'; }
+  function missing() { main.innerHTML = '<div class="wrap"><div class="head"><h1>Page not found</h1></div><a class="btn" href="#/">Go to Home</a></div>'; }
 
   /* ---------- routing ---------- */
   let first = true;
@@ -378,13 +365,13 @@
     const f = Object.fromEntries(new URLSearchParams(qs || ''));
     if (!BOOKS[f.b]) delete f.b; if (!STATUS[f.s]) delete f.s;
     if (!LEVELS[f.l - 1]) delete f.l;
-    const nav = seg[0] === 'q' ? (LESSON[f.in] ? 'learn' : 'browse') : seg[0];
+    const nav = !seg[0] ? 'learn' : seg[0] === 'q' ? (f.test ? 'test' : 'learn') : seg[0];
     document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     let title = '';
     if (!seg[0]) home();
-    else if (seg[0] === 'browse') { title = 'Questions'; browse(f); }
-    else if (seg[0] === 'q') { practice(seg[1], f.in); title = cur ? `${BOOKS[cur.b].name} ${cur.n}` : ''; }
-    else if (seg[0] === 'learn') { const l = LESSON[seg.slice(1).join('.')]; if (seg[2] && !l) missing(); else { title = l ? l.title : 'Learn'; l ? lesson(l) : learn(seg[1]); } }
+    else if (seg[0] === 'browse') { title = 'All questions'; browse(f); }
+    else if (seg[0] === 'q') { practice(seg[1], f.test); title = cur ? `Question ${set.indexOf(cur.id) + 1}, ${cur.lesson.title}` : ''; }
+    else if (seg[0] === 'learn') { const l = LESSON[seg.slice(1).join('.')]; if (l) { title = l.title; lesson(l); } else if (BOOKS[seg[1]] && !seg[2]) { title = BOOKS[seg[1]].name; subject(seg[1]); } else if (!seg[1]) location.replace('#/'); else missing(); }
     else if (seg[0] === 'test') { title = 'Mock test'; seg[1] === 'run' ? run() : seg[1] === 'result' ? result(+seg[2]) : setup(); }
     else if (seg[0] === 'progress') { title = 'Progress'; progress(); }
     else missing();
@@ -409,7 +396,7 @@
   }
   function flag() { P.flag[cur.id] ? delete P.flag[cur.id] : P.flag[cur.id] = 1; keep(); drawPractice(); say(P.flag[cur.id] ? 'Bookmarked' : 'Bookmark removed'); }
   const ACT = {
-    zoom: () => zoom(cur), close: () => dlg.close(), yes: () => { const f = dlg.onYes; dlg.close(); f(); },
+    close: () => dlg.close(), yes: () => { const f = dlg.onYes; dlg.close(); f(); },
     check, flag,
     show: () => { P.done[cur.id] = { s: 'r', a: '' }; keep(); drawPractice(); say(`The answer is ${answerText(cur)}.`); },
     retry: () => { delete P.done[cur.id]; draft = ''; keep(); drawPractice(); },
@@ -443,9 +430,8 @@
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const d = e.key === 'ArrowRight' ? 1 : -1;
       if (inTest()) { if (T.ids[T.i + d]) { T.i += d; keepTest(); run(); } }
-      else { const n = set[set.indexOf(cur.id) + d]; if (n) location.hash = qhref(n, setLesson?.key); }
-    } else if (L === 'B' && e.shiftKey) { if (!inTest()) flag(); }
-    else if (/^[A-F]$/.test(L)) pick(L);
+      else { const n = set[set.indexOf(cur.id) + d]; if (n) location.hash = qhref(n, test); }
+    } else if (/^[A-F]$/.test(L)) pick(L);
   });
   $('#theme').onclick = () => {
     const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
