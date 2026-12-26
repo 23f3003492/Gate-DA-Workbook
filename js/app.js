@@ -1,4 +1,5 @@
-/* GATE DA Workbook. Plain JavaScript, no build step. Questions come from js/data.js, lessons from js/course.js. */
+/* GATE DA Workbook. Plain JavaScript, no build step. Questions come from js/data.js, lessons from
+   js/course.js and js/extras.js, diagrams from js/figures.js, solutions from js/solutions.js. */
 (() => {
   'use strict';
 
@@ -38,6 +39,7 @@
   /* ---------- helpers ---------- */
   const $ = (s, r = document) => r.querySelector(s);
   const main = $('#main'), dlg = $('#dlg');
+  let installer = null;
   const esc = s => String(s).replace(/[&<>"'`]/g, c => `&#${c.charCodeAt(0)};`);
   const say = s => { $('#live').textContent = s; };
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -74,6 +76,7 @@
     const tol = Math.max(dec ? 10 ** -dec : 0, Math.min(0.006, Math.abs(key) * 0.02));
     return Math.abs(v - key) <= tol + 1e-9;
   }
+  for (const id in P.done) { const d = P.done[id], q = BY_ID[id]; if (q && d.a) d.s = correct(q, d.a) ? 'c' : 'w'; }
   const valid = (q, r) => q.t === 'NAT' ? Number.isFinite(num(r || '')) : !!r;
   const answerText = q => q.t === 'NAT' ? q.a : [...q.a].join(', ');
 
@@ -150,7 +153,7 @@
       ans = `<div class="opts" role="${multi ? 'group' : 'radiogroup'}" aria-label="Options" style="--u:${optU(q)}">` +
         (multi ? '<p class="hint">Select every option that applies.</p>' : '') +
         q.o.map(([L, y, w, h]) => {
-          const on = (resp || '').includes(L), ok = q.a.includes(L);
+          const on = (resp || '').includes(L), ok = !q.bad && q.a.includes(L);
           const c = shown ? (ok ? ' right' : on ? ' wrong' : '') : '';
           const tag = shown ? (ok ? (on ? 'Correct' : 'Correct answer') : on ? 'Your answer' : '') : '';
           return `<button type="button" class="opt${c}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on}" data-opt="${L}" aria-label="Option ${L}${tag ? ', ' + tag : ''}"${shown ? ' disabled' : ''}><span class="bub">${L}</span>${crop(q, w, h, y)}${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
@@ -169,41 +172,68 @@
     dlg.onYes = fn; dlg.showModal();
   }
 
+  const steps = t => t.split('\n').map(x => `<li>${maths(x)}</li>`).join('');
+  /* Line art for each subject, drawn in white on its colour */
+  const ART = {
+    la: () => { let s = ''; for (let i = -6; i < 14; i++) s += `<path d="M${i * 34} 200L${i * 34 + 90} 0M0 ${i * 26 + 20}L320 ${i * 26 - 20}"/>`; return `<g opacity=".28">${s}</g><g stroke-width="5"><path d="M110 150L236 58M218 58h19v19M110 150l104 -13M200 126l15 11l-12 13"/></g>`; },
+    ps: () => { const c = (m, w, h) => `<path d="M0 170${Array.from({ length: 41 }, (_, i) => `L${i * 8} ${(170 - h * Math.exp(-(((i * 8 - m) / w) ** 2))).toFixed(1)}`).join('')}"/>`; return `<g opacity=".4">${c(105, 70, 60)}${c(150, 58, 84)}${c(235, 40, 105)}</g><g stroke-width="5">${c(195, 48, 130)}</g>`; },
+    ml: () => { const L = [[60, [50, 100, 150]], [160, [44, 81, 119, 156]], [260, [75, 125]]]; let s = '', d = ''; L.forEach(([x, ys], i) => ys.forEach(y => { d += `<circle cx="${x}" cy="${y}" r="11"/>`; if (L[i + 1]) L[i + 1][1].forEach(z => { s += `<path d="M${x + 11} ${y}L${L[i + 1][0] - 11} ${z}"/>`; }); })); return `<g opacity=".4">${s}</g><g stroke-width="5">${d}</g>`; },
+  };
+  const art = b => `<svg class="art" viewBox="0 0 320 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${ART[b]()}</svg>`;
+
   /* ---------- learn: home, subject, lesson ----------
      One path: Home > subject > lesson > questions. Every page below Home
      starts with a trail that shows where you are and leads back up. */
   const trail = (...steps) => `<nav class="crumb" aria-label="You are here">${steps.map(([t, h]) => h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>`;
   const meter = (d, n) => `<span class="meter" aria-hidden="true"><i style="width:${100 * d / n}%"></i></span>`;
   function home() {
-    const started = Object.keys(P.done).length > 0, next = nextLesson(BY_ID[P.last]?.b) || nextLesson() || LESSONS[0];
+    const started = Object.keys(P.done).length > 0, next = (started && nextLesson(BY_ID[P.last]?.b)) || nextLesson() || LESSONS[0];
     main.innerHTML = `<div class="wrap"><section class="hello"><h1>Learn GATE DA step by step</h1>
         <p>Pick a subject, read a short lesson, then solve its questions from easy to hard.</p></section>
       <section class="card resume"><div><p class="muted">${started ? 'Continue where you left off' : 'New here? Begin with this lesson'}</p><h2>${esc(next.title)}</h2><p class="muted">${BOOKS[next.b].name}</p></div><a class="btn main" href="${next.href}">${started ? 'Continue lesson' : 'Start lesson'}</a></section>
       <h2 class="sec">Subjects</h2>
       <div class="subjects">${Object.keys(BOOKS).map((b, i) => {
         const ids = ALL.filter(q => q.b === b).map(q => q.id), d = doneIn(ids);
-        return `<section class="card subject"><h3>${i + 1}. ${BOOKS[b].name}</h3><p>${BOOKS[b].why}</p>
-          <div class="foot-row">${meter(d, ids.length)}<p class="muted">${d} of ${ids.length} questions done</p><a class="btn" href="#/learn/${b}">See ${LESSONS.filter(l => l.b === b).length} lessons</a></div></section>`;
-      }).join('')}</div></div>`;
+        return `<section class="subject" data-sub="${b}">${art(b)}<h3>${i + 1}. ${BOOKS[b].name}</h3><p>${BOOKS[b].why}</p>
+          <div class="foot-row">${meter(d, ids.length)}<p>${d} of ${ids.length} questions done</p><a class="btn" href="#/learn/${b}">See ${LESSONS.filter(l => l.b === b).length} lessons</a></div></section>`;
+      }).join('')}</div>
+      <section class="card take"><div><h2>Study without internet</h2><p class="muted" id="offmsg">Save every question on this device. It needs about 16 MB.</p></div><div class="acts"><button class="btn" data-act="install" id="install"${installer ? '' : ' hidden'}>Install as an app</button><button class="btn" data-act="offline" id="offline">Save for offline</button></div></section></div>`;
   }
   function subject(b) {
     const next = nextLesson(b);
-    main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[b].name])}<div class="head"><h1>${BOOKS[b].name}</h1></div>
-      <p class="lead">Do the topics from top to bottom. Choose a lesson to open it.</p>
+    main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[b].name])}<section class="banner">${art(b)}<h1>${BOOKS[b].name}</h1><p>Do the topics from top to bottom. Choose a lesson to open it.</p>${meter(doneIn(ALL.filter(q => q.b === b).map(q => q.id)), ALL.filter(q => q.b === b).length)}</section>
       <ol class="path">${window.COURSE[b].map((m, i) => `<li class="card mod"><div><span class="step">${i + 1}</span><h2>${esc(m.title)}</h2><p class="muted">${esc(m.about)}</p></div>
         <ol>${m.lessons.map(l => { const d = doneIn(l.ids), n = l.ids.length; return `<li><a href="${l.href}"${l === next ? ' class="now"' : ''}><span class="tick${d === n ? ' full' : ''}" style="--p:${100 * d / n}%" aria-hidden="true"></span><span>${esc(l.title)}${l === next ? '<em>Up next</em>' : ''}</span><span class="muted">${d ? `${d} of ${n} done` : plural(n, 'question')}</span></a></li>`; }).join('')}</ol></li>`).join('')}</ol></div>`;
   }
   function lesson(l) {
     const n = l.ids.length, d = doneIn(l.ids), go = l.ids.find(x => !P.done[x]) || l.ids[0];
+    const x = window.EXTRAS[l.key], fig = x.fig && window.FIGURES[x.fig];
     const label = !d ? `Solve the ${plural(n, 'question')}` : d < n ? `Continue at question ${l.ids.indexOf(go) + 1}` : 'Review the questions';
     main.innerHTML = `<div class="wrap">${trail(['Home', '#/'], [BOOKS[l.b].name, '#/learn/' + l.b], [l.title])}<div class="play"><article class="card note-card">
       <h1>${esc(l.title)}</h1><p class="idea">${maths(l.idea)}</p>
+      ${fig ? `<figure class="fig" data-fig="${x.fig}"><h2>${fig.title}</h2><svg viewBox="0 0 440 270" role="img" aria-label="${esc(fig.title)}"></svg>
+        <label><span>${fig.label}</span>${fig.button ? `<button class="btn" type="button" data-act="figstep">${fig.button}</button><input type="hidden" value="${fig.value}">` : `<input type="range" min="${fig.min}" max="${fig.max}" step="${fig.step}" value="${fig.value}">`}<output></output></label><figcaption aria-live="polite"></figcaption></figure>` : ''}
       <h2>Key facts</h2><ul class="rules">${l.rules.map(r => `<li>${maths(r)}</li>`).join('')}</ul>
+      <h2>How to solve these questions</h2><ol class="how">${x.steps.map(t => `<li>${maths(t)}</li>`).join('')}</ol>
       <h2>Worked example</h2><p class="eg">${maths(l.example)}</p>
       <h2>Common mistake</h2><p>${maths(l.trap)}</p>
+      <section class="quick"><h2>Quick check</h2><p>${maths(x.q)}</p><div class="acts">${x.opts.map((o, i) => `<button class="btn" type="button" data-qc="${i}">${maths(o)}</button>`).join('')}</div><p class="why" role="status"></p></section>
       <div class="then"><p>Finished reading?</p><a class="btn main" href="#/q/${go}">${label}</a></div></article>
       <aside class="card rail"><h2>Questions in this lesson</h2><p class="muted">${d} of ${n} done</p>
         ${LEVELS.map((name, v) => { const ids = l.ids.filter(x => BY_ID[x].lv === v); return ids.length ? `<h3>${name}</h3><div class="rev">${ids.map(x => `<a class="bub ${cls(x)}" href="#/q/${x}" aria-label="Question ${l.ids.indexOf(x) + 1}, ${describe(x)}">${l.ids.indexOf(x) + 1}</a>`).join('')}</div>` : ''; }).join('')}</aside></div></div>`;
+    drawFig();
+  }
+
+  function drawFig() {
+    const el = $('.fig'); if (!el) return;
+    const g = window.FIGURES[el.dataset.fig], v = +$('input', el).value, [svg, cap] = g.draw(v);
+    $('svg', el).innerHTML = svg; $('figcaption', el).textContent = cap; $('output', el).textContent = g.button ? `${v} of ${g.max}` : String(v).replace('-', '−') + (g.unit || '');
+    if (g.button) $('button', el).textContent = v === g.max ? 'Start again' : g.button;
+  }
+  function quick(i) {
+    const x = window.EXTRAS[location.hash.replace('#/learn/', '').split('/').join('.')], right = i === x.ok;
+    document.querySelectorAll('[data-qc]').forEach((b, k) => { b.classList.toggle('yes', right && k === i); if (k === i && !right) b.classList.add('no'); });
+    const w = $('.why'); w.className = 'why ' + (right ? 'c' : 'w'); w.innerHTML = right ? `Right. ${maths(x.why)}` : 'Not quite. Look at the key facts and try another answer.';
   }
 
   /* ---------- all questions ----------
@@ -270,7 +300,8 @@
   function drawPractice() {
     const q = cur, d = P.done[q.id], i = set.indexOf(q.id), L = q.lesson, n = i + 1, last = n === set.length, after = LESSONS[LESSONS.indexOf(L) + 1];
     const top = $('.pal')?.scrollTop, inTestReview = test !== null;
-    const verdict = !d ? '' : d.s === 'c' ? `<p class="verdict c">Correct. The answer is ${answerText(q)}.</p>`
+    const sol = window.SOLUTIONS[q.b][q.n], all = d && !inTestReview && doneIn(set) === set.length;
+    const verdict = !d ? (q.bad ? '<p class="verdict r">This question has a printing mistake in the workbook, so it is not marked. You can still work it out and look at the answer.</p>' : '') : q.bad ? `<p class="verdict r">${q.bad}</p>` : d.s === 'c' ? `<p class="verdict c">Correct. The answer is ${answerText(q)}.</p>`
       : d.s === 'w' ? `<p class="verdict w">Incorrect. The answer is ${answerText(q)}.</p>` : `<p class="verdict r">The answer is ${answerText(q)}.</p>`;
     const bubble = x => `<a class="bub ${cls(x)}" href="${qhref(x, test)}"${x === q.id ? ' aria-current="true"' : ''} aria-label="Question ${set.indexOf(x) + 1}, ${describe(x)}">${set.indexOf(x) + 1}</a>`;
     const pal = inTestReview ? set.map(bubble).join('') : LEVELS.map((name, v) => { const ids = set.filter(x => BY_ID[x].lv === v); return ids.length ? `<p class="lv">${name}</p>${ids.map(bubble).join('')}` : ''; }).join('');
@@ -279,9 +310,10 @@
     main.innerHTML = `<div class="wrap">${inTestReview ? trail(['Mock test', '#/test'], back, [`Question ${n}`]) : trail(['Home', '#/'], [BOOKS[q.b].name, '#/learn/' + q.b], back, [`Question ${n}`])}
       <div class="play"><article class="card">
       <div class="qhead"><h1>Question ${n} of ${set.length}</h1><span class="info">${LEVELS[q.lv]} level<br>${marksInfo(q)}</span><button class="btn${P.flag[q.id] ? ' flagged' : ''}" data-act="flag" aria-pressed="${!!P.flag[q.id]}">${P.flag[q.id] ? 'Bookmarked' : 'Bookmark'}</button></div>
-      <div class="qbody">${questionBody(q, draft, !!d)}${verdict}</div>
+      <div class="qbody">${questionBody(q, draft, !!d)}${verdict}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol)}</ol></section>` : `<p class="nosol">There is no written solution for this question yet. The <a href="${L.href}">lesson notes</a> show the method.</p>`}
+        ${all ? `<section class="done-all"><h2>Lesson complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(L.title)}.</p>${after ? `<a class="btn" href="${after.href}">Go to ${esc(after.title)}</a>` : ''}</section>` : ''}</div>
       <div class="qfoot">${i ? `<a class="btn" href="${qhref(set[i - 1], test)}">Previous</a>` : ''}<span class="gap"></span>
-        ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show">Show answer</button><button class="btn main" data-act="check">Check answer</button>'}
+        ${d ? '<button class="btn" data-act="retry">Try again</button>' : '<button class="btn" data-act="show">Show answer</button>' + (q.bad ? '' : '<button class="btn main" data-act="check">Check answer</button>')}
         <a class="btn${d ? ' main' : ''}" href="${fwd[0]}">${fwd[1]}</a></div></article>
       <aside class="card rail"><h2>${esc(back[0])}</h2><p class="muted">${doneIn(set)} of ${set.length} done</p>
         <div class="pal">${pal}</div><a class="btn" href="${back[1]}">${inTestReview ? 'Back to result' : 'Back to lesson notes'}</a>
@@ -293,7 +325,7 @@
     check.sync(); fitText();
   }
   function check() {
-    if (P.done[cur.id] || !valid(cur, draft)) return;
+    if (P.done[cur.id] || cur.bad || !valid(cur, draft)) return;
     const ok = correct(cur, draft);
     P.done[cur.id] = { s: ok ? 'c' : 'w', a: draft }; keep(); drawPractice();
     say(`${ok ? 'Correct' : 'Incorrect'}. The answer is ${answerText(cur)}.`);
@@ -316,7 +348,7 @@
     const bs = fd.getAll('b'); if (!bs.length) { $('#err').hidden = false; return; }
     const n = +fd.get('n');
     const shuffle = a => { for (let i = a.length; i > 1;) { const j = Math.floor(Math.random() * i--); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const pools = bs.map(b => shuffle(ALL.filter(q => q.b === b && !q.r && q.id !== 'ps-46'))); // ps-46: its table is missing from the source PDF
+    const pools = bs.map(b => shuffle(ALL.filter(q => q.b === b && !q.r && !q.bad))); // q.bad: misprinted in the source PDF
     const ids = []; for (let i = 0; ids.length < n; i++) ids.push(pools[i % pools.length].pop().id);
     ids.sort((a, b) => bs.indexOf(BY_ID[a].b) - bs.indexOf(BY_ID[b].b));
     T = { ids, i: 0, resp: {}, flag: {}, end: Date.now() + fd.get('m') * 6e4 }; keepTest(); location.hash = '#/test/run';
@@ -388,6 +420,8 @@
     const f = Object.fromEntries(new URLSearchParams(qs || ''));
     if (!BOOKS[f.b]) delete f.b; if (!STATUS[f.s]) delete f.s;
     if (!LEVELS[f.l - 1]) delete f.l; if (!f.b || !window.COURSE[f.b][f.p - 1]) delete f.p;
+    const colour = seg[0] === 'learn' ? seg[1] : seg[0] === 'q' ? BY_ID[seg[1]]?.b : f.b;
+    document.documentElement.dataset.sub = BOOKS[colour] ? colour : 'home'; document.body.classList.toggle('testing', location.hash.startsWith('#/test/run'));
     const nav = !seg[0] ? 'learn' : seg[0] === 'q' ? (f.test ? 'test' : 'learn') : seg[0];
     document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     let title = '';
@@ -401,6 +435,24 @@
     document.title = (title ? title + ' | ' : '') + 'GATE DA Workbook';
     scrollTo(0, 0); if (!first) main.focus({ preventScroll: true }); first = false;
   }
+
+  /* ---------- offline and install ---------- */
+  async function saveOffline() {
+    const msg = $('#offmsg'), btn = $('#offline');
+    btn.disabled = true; msg.textContent = 'Getting ready';
+    // The first visit may still be setting up the offline copy, so wait for it.
+    const ready = 'caches' in window && 'serviceWorker' in navigator && location.protocol.startsWith('http') &&
+      await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(r => setTimeout(r, 20000))]);
+    if (!ready) { msg.textContent = 'This browser cannot save the site. Try Chrome, Edge or Safari, outside a private window.'; btn.disabled = false; return; }
+    let n = 0, failed = 0; const box = await caches.open('gda-questions'), have = new Set((await box.keys()).map(r => new URL(r.url).pathname));
+    const todo = ALL.map(q => new URL(`assets/q/${q.b}/${q.n}.webp`, location.href.split('#')[0])).filter(u => !have.has(u.pathname)), total = todo.length;
+    const worker = async () => { while (todo.length) { const u = todo.pop(); try { const res = await fetch(u); if (!res.ok) throw 0; if (!navigator.serviceWorker.controller) await box.put(u, res); } catch { failed++; } n++; if (n % 20 === 0) msg.textContent = `Saving question ${n} of ${total}`; } };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    if (!msg.isConnected) return; btn.disabled = false;
+    msg.textContent = failed ? `${plural(failed, 'question')} could not be saved. Check your connection and try again.` : 'Saved. You can now open every lesson and question without internet.';
+  }
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; const b = $('#install'); if (b) b.hidden = false; });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   /* ---------- events ---------- */
   const inTest = () => location.hash.startsWith('#/test/run');
@@ -421,7 +473,10 @@
   const ACT = {
     close: () => dlg.close(), yes: () => { const f = dlg.onYes; dlg.close(); f(); },
     check, flag,
-    show: () => { P.done[cur.id] = { s: 'r', a: '' }; keep(); drawPractice(); say(`The answer is ${answerText(cur)}.`); },
+    figstep: () => { const i = $('.fig input'), g = window.FIGURES[$('.fig').dataset.fig]; i.value = +i.value >= g.max ? 0 : +i.value + 1; drawFig(); },
+    install: async () => { if (!installer) return; installer.prompt(); await installer.userChoice; installer = null; $('#install').hidden = true; },
+    offline: saveOffline,
+    show: () => { P.done[cur.id] = { s: 'r', a: '' }; keep(); drawPractice(); say(cur.bad || `The answer is ${answerText(cur)}.`); },
     retry: () => { delete P.done[cur.id]; draft = ''; keep(); drawPractice(); },
     tflag: () => { T.flag[cur.id] ? delete T.flag[cur.id] : T.flag[cur.id] = 1; keepTest(); run(); },
     clear: () => { delete T.resp[cur.id]; keepTest(); run(); },
@@ -429,13 +484,15 @@
     reset: () => ask('Reset all progress?', 'This clears every answer, bookmark and past test saved in this browser. It can’t be undone.', 'Reset progress', () => { Object.assign(P, { done: {}, flag: {}, last: null, tests: [] }); keep(); progress(); }),
   };
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-act],[data-opt],[data-go]'); if (!el) { if (e.target === dlg) dlg.close(); return; }
-    if (el.dataset.opt) pick(el.dataset.opt);
+    const el = e.target.closest('[data-act],[data-opt],[data-go],[data-qc]'); if (!el) { if (e.target === dlg) dlg.close(); return; }
+    if (el.dataset.qc) quick(+el.dataset.qc);
+    else if (el.dataset.opt) pick(el.dataset.opt);
     else if (el.dataset.go) { T.i = +el.dataset.go; keepTest(); run(); scrollTo(0, 0); }
     else ACT[el.dataset.act]();
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'nat') { if (inTest()) { T.resp[cur.id] = e.target.value; keepTest(); testBubble(); } else { draft = e.target.value; check.sync(); } }
+    if (e.target.closest('.fig')) drawFig();
     const form = e.target.closest('#filters');
     if (form) {
       const f = Object.fromEntries(new FormData(form)), now = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
@@ -464,6 +521,7 @@
   };
   let lastW = innerWidth;
   addEventListener('resize', () => { if (innerWidth !== lastW && cur) { lastW = innerWidth; inTest() ? run() : drawPractice(); } });
-  addEventListener('hashchange', route);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  addEventListener('hashchange', () => { if (document.startViewTransition && !calm.matches && !document.hidden) { const t = document.startViewTransition(route); t.ready.catch(() => {}); t.finished.catch(() => {}); } else route(); });
   route();
 })();
