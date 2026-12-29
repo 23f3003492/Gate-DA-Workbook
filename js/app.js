@@ -10,7 +10,7 @@
     la: { name: 'Linear Algebra', short: 'Algebra', scale: 0.036, file: 'linear-algebra', pages: 67, size: '0.4 MB' },
     ps: { name: 'Probability & Statistics', short: 'Probability', scale: 0.036, file: 'probability-statistics', pages: 69, size: '0.5 MB' },
     ml: { name: 'Machine Learning', short: 'ML', scale: 0.034, file: 'machine-learning', pages: 84, size: '5 MB' },
-    db: { name: 'Databases & Warehousing', short: 'DBMS', scale: 0.034, file: 'databases-warehousing', pages: 62, size: '1.7 MB' },
+    db: { name: 'Databases & Warehousing', short: 'DBMS', scale: 0.034, file: 'databases-warehousing', pages: 166, size: '1.6 MB' },
   };
   const { rich, inline, plain } = window.RICH;
   const TYPES = { MCQ: 'One correct option', MSQ: 'One or more correct options', NAT: 'Numerical answer' };
@@ -19,7 +19,7 @@
 
   const ALL = [], BY_ID = {};
   for (const b in BOOKS) for (const q of window.QUESTIONS[b]) {
-    q.b = b; q.id = `${b}-${q.n}`; q.find = `${q.p} ${q.x} ${q.text ? q.o.map(o => plain(o[1])).join(' ') : ''}`.toLowerCase();
+    q.b = b; q.id = `${b}-${q.n}`; q.find = `${q.p} ${q.x} ${q.text ? q.o.map(o => plain(o[1])).join(' ') + ' ' + (q.src || '') : ''}`.toLowerCase();
     ALL.push(q); BY_ID[q.id] = q;
   }
 
@@ -218,7 +218,7 @@
     }
     return `<div class="fit">${refer}${stem}${ans}</div>`;
   }
-  const tags = q => `<p class="tags">${[LEVELS[q.lv], q.t, plural(q.m, 'mark'), q.t === 'MCQ' ? `−${q.m}/3 if wrong` : 'No negative marking'].map(t => `<span>${t}</span>`).join('')}</p>`;
+  const tags = q => `<p class="tags">${q.src ? `<span class="src">${q.src}</span>` : ''}${[LEVELS[q.lv], q.t, plural(q.m, 'mark'), q.t === 'MCQ' ? `−${q.m}/3 if wrong` : 'No negative marking'].map(t => `<span>${t}</span>`).join('')}</p>`;
   const markBtn = (act, on, yes, no) => `<button class="mark${on ? ' on' : ''}" data-act="${act}" aria-pressed="${on}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span>${on ? yes : no}</span></button>`;
   const step = (way, attrs, label) => `<${attrs.startsWith('href') ? 'a' : 'button'} class="btn step" ${attrs} aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${way < 0 ? 'M19 12H5M11 6l-6 6 6 6' : 'M5 12h14M13 6l6 6-6 6'}"/></svg></${attrs.startsWith('href') ? 'a' : 'button'}>`;
   function choose(q, cur, L) {
@@ -276,9 +276,9 @@
   const anyFilter = f => f.q || f.l || f.t || f.s;
   function matches(f) {
     const term = (f.q || '').trim().toLowerCase();
-    return ALL.filter(q => (!f.t || q.t === f.t) && (!f.l || q.lv + 1 === +f.l) &&
+    return ALL.filter(q => (!f.t || (f.t === 'GATE' ? q.src : q.t === f.t)) && (!f.l || q.lv + 1 === +f.l) &&
       (!f.s || (f.s === 'f' ? P.flag[q.id] : f.s === 'new' ? !P.done[q.id] : P.done[q.id]?.s === f.s)) &&
-      (!term || (/^\d+$/.test(term) ? q.n === +term : term.split(/\s+/).every(w => q.find.includes(w)))));
+      (!term || (/^\d+(\.\d+)?$/.test(term) ? `${q.text ? `${q.topic.i + 1}.${q.no}` : q.n}` === term : (/^gate /.test(term) ? [term] : term.split(/\s+/)).every(w => q.find.includes(w)))));
   }
   function browse(f) {
     if (!f.b && !anyFilter(f)) { f.b = 'la'; f.p = '1'; }
@@ -289,7 +289,7 @@
       <div class="stage list-stage"><div id="lhead"></div><form class="filters" id="filters" role="search">
         <label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input name="q" type="search" placeholder="Search all questions" aria-label="Search all questions by word or workbook number" value="${esc(f.q || '')}"></label>
         <fieldset class="lpick"><legend class="sr">Level</legend>${['All', ...LEVELS].map((l, i) => `<label><input type="radio" name="l" value="${i || ''}"${String(i || '') === (f.l || '') ? ' checked' : ''}><span>${l}<i data-lv="${i}"></i></span></label>`).join('')}</fieldset>
-        <select name="t" aria-label="Question type">${opt('', 'Any type', f.t)}${Object.keys(TYPES).map(t => opt(t, t, f.t)).join('')}</select>
+        <select name="t" aria-label="Question type">${opt('', 'Any type', f.t)}${Object.keys(TYPES).map(t => opt(t, t, f.t)).join('')}${opt('GATE', 'Past GATE', f.t)}</select>
         <select name="s" aria-label="Status">${opt('', 'Any status', f.s)}${Object.keys(STATUS).map(s => opt(s, STATUS[s], f.s)).join('')}</select>
       </form><div id="results"></div></div></div>`;
     $('#pick').onclick = () => { const o = $('#panel').classList.toggle('open'); $('#pick').setAttribute('aria-expanded', o); if (o) scrollTo(0, $('.shell').getBoundingClientRect().top + scrollY - ($('.top').offsetHeight < 80 ? 70 : 0)); };
@@ -305,9 +305,9 @@
     $('#panel').innerHTML = `<div class="side-top"><h2>All questions</h2><div class="seg">${Object.keys(BOOKS).map(b => `<a href="${esc(link({ ...f, b, p: anyFilter(f) ? '' : 1 }))}"${f.b === b ? ' aria-current="true"' : ''}>${BOOKS[b].short}</a>`).join('')}</div></div><div class="tlist">${f.b ? (anyFilter(f) ? item({ b: f.b }, 'All topics', mine(f.b).length, !f.p) : '') + rows(f.b)
       : Object.keys(BOOKS).filter(b => mine(b).length).map(b => `<h3>${BOOKS[b].name}</h3>${rows(b)}`).join('')}</div>`;
     const groups = []; for (const q of hits.slice(0, shown)) { const g = groups[groups.length - 1]; const k = topic ? LEVELS[q.lv] : q.topic; g && g.k === k ? g.qs.push(q) : groups.push({ k, qs: [q] }); }
-    const row = q => `<a class="row" href="#/q/${q.id}" aria-label="Question ${q.no}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
+    const row = q => `<a class="row${q.src ? ' past' : ''}" href="#/q/${q.id}" aria-label="Question ${q.no}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
         <span class="bub ${cls(q.id)}">${q.no}</span>${q.text ? `<span class="peek txt" data-id="${q.id}">${rich(q.text.replace(/^\|.*\n?/gm, ''))}</span>` : `<span class="peek" data-id="${q.id}" style="--u:min(.029rem, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>`}
-        <span class="kind"><span class="tag2">${q.t}</span>${topic ? '' : `<span class="tag2">${LEVELS[q.lv]}</span>`}${P.done[q.id] ? `<span class="did ${P.done[q.id].s}">${{ c: 'Correct', w: 'Incorrect', r: 'Viewed' }[P.done[q.id].s]}</span>` : ''}</span></a>`;
+        <span class="kind">${q.src ? `<span class="tag2 src">${q.src}</span>` : ''}<span class="tag2">${q.t}</span>${topic ? '' : `<span class="tag2">${LEVELS[q.lv]}</span>`}${P.done[q.id] ? `<span class="did ${P.done[q.id].s}">${{ c: 'Correct', w: 'Incorrect', r: 'Viewed' }[P.done[q.id].s]}</span>` : ''}</span></a>`;
     const next = topic && topicsOf(f.b)[topic.i + 1], ids = hits.map(q => q.id), todo = nextIn(ids), d = doneIn(ids);
     const wide = matches({ ...f, l: '' }).filter(inTopic); document.querySelectorAll('[data-lv]').forEach(e => { e.textContent = +e.dataset.lv ? wide.filter(q => q.lv + 1 === +e.dataset.lv).length : wide.length; });
     $('#lhead').innerHTML = `<div class="topic-head"><div><p class="where">${topic ? `${BOOKS[f.b].name}<span> / Topic ${topic.i + 1}</span>` : term && f.b ? `Search<span> / “${esc(term)}”</span>` : term ? 'Search' : 'Filtered questions'}</p><h1>${esc(here)}</h1></div>

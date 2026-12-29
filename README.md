@@ -1,6 +1,6 @@
 # GATE DA Workbook
 
-1063 practice questions for GATE Data Science & AI, sorted by topic and from easy to hard. Every question has a step-by-step solution.
+1375 practice questions for GATE Data Science & AI, sorted by topic and from easy to hard. Every question has a step-by-step solution.
 
 **[Open the workbook](https://23f3003492.github.io/Gate-DA-Workbook/)**. It is free and needs no account.
 
@@ -21,7 +21,7 @@
 | [Linear Algebra](workbooks/linear-algebra-workbook.pdf) | 205 | 67 |
 | [Probability & Statistics](workbooks/probability-statistics-workbook.pdf) | 325 | 69 |
 | [Machine Learning](workbooks/machine-learning-workbook.pdf) | 310 | 84 |
-| [Databases & Warehousing](workbooks/databases-warehousing-workbook.pdf) | 223 | 62 |
+| [Databases & Warehousing](workbooks/databases-warehousing-workbook.pdf) | 535 | 166 |
 
 The Databases & Warehousing workbook also contains all the solutions. In the other three, some answers have been corrected on the website since the PDFs were made. If the two differ, trust the website. Nine questions cannot be answered as printed. The website explains why and does not mark them.
 
@@ -56,4 +56,4 @@ python -m http.server
 
 Made by Anmol Kansal: [YouTube](https://youtube.com/@AnmolKansal-w6x), [LinkedIn](https://linkedin.com/in/anmolkansal2005).
 
-The questions in Linear Algebra, Probability & Statistics and Machine Learning were collected and compiled from various sources. No ownership of the original content is claimed. The Databases & Warehousing questions were written for this workbook.
+The questions in Linear Algebra, Probability & Statistics and Machine Learning were collected and compiled from various sources. No ownership of the original content is claimed. 200 Databases & Warehousing questions are from past GATE papers, taken from the GATE Overflow collection, and show the exam and the year. The other 335 were written for this workbook.
