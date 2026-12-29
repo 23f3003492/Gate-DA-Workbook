@@ -10,7 +10,7 @@
     la: { name: 'Linear Algebra', short: 'Algebra', scale: 0.036, file: 'linear-algebra', pages: 67, size: '0.4 MB' },
     ps: { name: 'Probability & Statistics', short: 'Probability', scale: 0.036, file: 'probability-statistics', pages: 69, size: '0.5 MB' },
     ml: { name: 'Machine Learning', short: 'ML', scale: 0.034, file: 'machine-learning', pages: 84, size: '5 MB' },
-    db: { name: 'Databases & Warehousing', short: 'DBMS', scale: 0.034, file: 'databases-warehousing', pages: 166, size: '1.6 MB' },
+    db: { name: 'Databases & Warehousing', short: 'DBMS', scale: 0.034, file: 'databases-warehousing', pages: 97, size: '1.1 MB' },
   };
   const { rich, inline, plain } = window.RICH;
   const TYPES = { MCQ: 'One correct option', MSQ: 'One or more correct options', NAT: 'Numerical answer' };
@@ -39,6 +39,11 @@
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
   const P = Object.assign({ done: {}, flag: {}, last: null, tests: [] }, load('gda-progress', {}));
   let T = load('gda-test', null);
+  // Questions can be taken out of a workbook: drop them from saved tests and bookmarks.
+  const known = id => BY_ID[id];
+  P.tests = P.tests.map(t => ({ ...t, ids: t.ids.filter(known) })).filter(t => t.ids.length);
+  for (const id in P.flag) if (!known(id)) delete P.flag[id];
+  if (T && !T.ids.every(known)) T = null;
   const keep = () => save('gda-progress', P);
   const keepTest = () => T ? save('gda-test', T) : localStorage.removeItem('gda-test');
 
@@ -377,7 +382,7 @@
     const fwd = !last ? [qhref(set[n], test), 'Next question'] : review ? ['#/test/result/' + test, 'Back to result'] : after ? ['#/q/' + (nextIn(after.ids) || after.ids[0]), 'Next topic'] : ['#/', 'Back to Home'];
     $('#qmain').innerHTML = `<article class="sheet-q">
       <header class="qhead"><p class="where">${esc(q.topic.title)}<span> / ${esc(q.part)}</span></p><h1>Question ${n} <span>of ${set.length}</span></h1>${tags(q)}<div class="tools"><a class="mark" href="${pdf(q.b, q.pg)}" target="_blank" rel="noopener" aria-label="See question ${q.n} in the PDF, page ${q.pg}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>PDF page ${q.pg}</span></a>${markBtn('flag', !!P.flag[q.id], 'Bookmarked', 'Bookmark')}</div></header>
-      <div class="qbody">${questionBody(q, draft, !!d)}${note}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol, q)}</ol></section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
+      <div class="qbody">${questionBody(q, draft, !!d)}${note}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol, q)}</ol>${q.idea ? `<p class="idea"><b>Key idea</b>${inline(q.idea)}</p>` : ''}</section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
         ${all ? `<section class="done-all"><h2>Topic complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(q.topic.title)}.</p></section>` : ''}</div>
       <div class="qfoot"><div>${i ? step(-1, `href="${qhref(set[i - 1], test)}"`, 'Previous question') : step(-1, 'disabled', 'Previous question')}${d ? '' : step(1, `href="${fwd[0]}"`, last ? fwd[1] : 'Next question')}<span class="gap"></span>
         ${d ? '<button class="btn" data-act="retry">Try again</button>' : `<button class="btn${q.bad ? ' main' : ''}" data-act="show">Show answer</button>`}
