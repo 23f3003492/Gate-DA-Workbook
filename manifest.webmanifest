@@ -1,7 +1,7 @@
 {
   "name": "GATE DA Workbook",
   "short_name": "GATE DA",
-  "description": "840 practice questions for GATE Data Science & AI",
+  "description": "1063 practice questions for GATE Data Science & AI",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

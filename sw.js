@@ -5,7 +5,7 @@
    So a changed image needs a new file name: set it as "f" on that question in
    js/data.js, for example "f":"90-2". */
 const SHELL = 'gda-shell-2', QUESTIONS = 'gda-questions';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/data.js', 'js/topics.js', 'js/solutions.js', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png'];
+const FILES = ['./', 'index.html', 'css/style.css', 'js/data.js', 'js/topics.js', 'js/solutions.js', 'js/rich.js', 'js/dbms.js', 'js/app.js', 'manifest.webmanifest', 'assets/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 /* Copies saved by an earlier version: delete them and reload the pages that still show
    them. The saved question images stay. To force this again, raise the number in SHELL. */

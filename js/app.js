@@ -2,19 +2,24 @@
    levels: js/topics.js, worked solutions: js/solutions.js. */
 (() => {
   'use strict';
+  // An old saved page with new scripts: load the page again, once.
+  if (!window.RICH || !QUESTIONS.db) { if (!sessionStorage.again) { sessionStorage.again = 1; location.reload(); } return; }
+  sessionStorage.removeItem('again');
 
   const BOOKS = {
     la: { name: 'Linear Algebra', short: 'Algebra', scale: 0.036, file: 'linear-algebra', pages: 67, size: '0.4 MB' },
     ps: { name: 'Probability & Statistics', short: 'Probability', scale: 0.036, file: 'probability-statistics', pages: 69, size: '0.5 MB' },
     ml: { name: 'Machine Learning', short: 'ML', scale: 0.034, file: 'machine-learning', pages: 84, size: '5 MB' },
+    db: { name: 'Databases & Warehousing', short: 'DBMS', scale: 0.034, file: 'databases-warehousing', pages: 62, size: '1.7 MB' },
   };
+  const { rich, inline, plain } = window.RICH;
   const TYPES = { MCQ: 'One correct option', MSQ: 'One or more correct options', NAT: 'Numerical answer' };
   const LEVELS = ['Basics', 'Standard', 'Challenge'];
   const STATUS = { new: 'Not attempted', c: 'Correct', w: 'Incorrect', r: 'Answer viewed', f: 'Bookmarked' };
 
   const ALL = [], BY_ID = {};
   for (const b in BOOKS) for (const q of window.QUESTIONS[b]) {
-    q.b = b; q.id = `${b}-${q.n}`; q.find = `${q.p} ${q.x}`.toLowerCase();
+    q.b = b; q.id = `${b}-${q.n}`; q.find = `${q.p} ${q.x} ${q.text ? q.o.map(o => plain(o[1])).join(' ') : ''}`.toLowerCase();
     ALL.push(q); BY_ID[q.id] = q;
   }
 
@@ -65,7 +70,8 @@
   const stemU = q => `min(${BOOKS[q.b].scale}rem, 100cqw / ${q.s[0]})`;
   /* Short options sit two by two: "duo" where there is room, "tiny" on phones as well. */
   const optW = q => Math.max(...q.o.map(o => o[2]));
-  const pairs = q => q.o.length % 2 ? '' : optW(q) <= 185 ? ' duo tiny' : optW(q) * BOOKS[q.b].scale * 16 <= 280 ? ' duo' : '';
+  const optLen = q => Math.max(...q.o.map(o => plain(o[1]).length));
+  const pairs = q => q.text ? (optLen(q) <= 11 ? ' duo tiny' : optLen(q) <= 26 ? ' duo' : '') : q.o.length % 2 ? '' : optW(q) <= 185 ? ' duo tiny' : optW(q) * BOOKS[q.b].scale * 16 <= 280 ? ' duo' : '';
   const optU = q => `--u1:min(${BOOKS[q.b].scale}rem, (100cqw - 92px) / ${optW(q)});--u2:min(${BOOKS[q.b].scale}rem, (50cqw - 98px) / ${optW(q)})`;
 
   /* Accept one unit in the last printed decimal, or a little more so that
@@ -187,7 +193,7 @@
     el.innerHTML = html + (open ? '</span>' : ''); el.classList.add('flow');
   }
   function fitText() {
-    if (!cur) return; const q = cur, stem = $('.stem .crop');
+    if (!cur || cur.text) return; const q = cur, stem = $('.stem .crop');
     if (stem) { stem.parentElement.style.width = '100%'; reflow(stem, q, 0, ...q.s); }
     document.querySelectorAll('.opt').forEach(o => { const [, y, w, h] = q.o.find(x => x[0] === o.dataset.opt); reflow($('.crop', o), q, y, w, h); });
   }
@@ -195,7 +201,7 @@
   /* ---------- question markup shared by practice and test ---------- */
   function questionBody(q, resp, shown) {
     const refer = q.r ? `<p class="refer">This question builds on <a href="#/q/${q.b}-${q.r}">an earlier question</a> (no. ${q.r} in the workbook).</p>` : '';
-    const stem = `<div class="stem" role="img" aria-label="${esc(q.x)}" style="--u:${stemU(q)}">${crop(q, q.s[0], q.s[1], 0)}</div>`;
+    const stem = q.text ? `<div class="stem txt">${rich(q.text)}</div>` : `<div class="stem" role="img" aria-label="${esc(q.x)}" style="--u:${stemU(q)}">${crop(q, q.s[0], q.s[1], 0)}</div>`;
     let ans;
     if (q.t === 'NAT') {
       ans = `<div class="nat"><label for="nat">Your answer</label><input id="nat" type="text" inputmode="text" autocomplete="off" placeholder="Type a number" value="${esc(resp || '')}"${shown ? ' disabled' : ''}>${shown && !q.bad ? `<p>Answer: <b>${esc(q.a)}</b></p>` : ''}</div>`;
@@ -203,11 +209,11 @@
       const multi = q.t === 'MSQ';
       ans = `<div class="opts${pairs(q)}${shown ? ' done' : ''}" role="${multi ? 'group' : 'radiogroup'}" aria-label="Options" style="${optU(q)}">` +
         `<p class="hint">${multi ? 'Select every option that applies.' : 'Choose one option.'}</p>` +
-        q.o.map(([L, y, w, h]) => {
+        q.o.map(([L, y, w, h]) => { // y is the text of the option in text questions
           const on = (resp || '').includes(L), ok = !q.bad && q.a.includes(L);
           const c = shown ? (ok ? ' right' : on ? ' wrong' : '') : '';
           const tag = shown ? (ok ? (on ? 'Correct' : 'Correct answer') : on ? 'Your answer' : '') : '';
-          return `<button type="button" class="opt${c}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on}" data-opt="${L}" aria-label="Option ${L}${tag ? ', ' + tag : ''}"${shown ? ' disabled' : ''}><span class="bub">${L}</span>${crop(q, w, h, y)}${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
+          return `<button type="button" class="opt${c}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on}" data-opt="${L}" aria-label="Option ${L}${q.text ? ', ' + esc(plain(y)) : ''}${tag ? ', ' + tag : ''}"${shown ? ' disabled' : ''}><span class="bub">${L}</span>${q.text ? `<span class="otx">${inline(y)}</span>` : crop(q, w, h, y)}${tag ? `<span class="tag">${tag}</span>` : ''}</button>`;
         }).join('') + '</div>';
     }
     return `<div class="fit">${refer}${stem}${ans}</div>`;
@@ -225,13 +231,14 @@
     dlg.onYes = fn; dlg.showModal();
   }
 
-  const steps = t => t.split('\n').map(x => `<li>${maths(x)}</li>`).join('');
+  const steps = (t, q) => t.split('\n').map(x => `<li>${q.text ? inline(x) : maths(x)}</li>`).join('');
   /* Line art for each subject, drawn in white on its colour */
   const ART = {
     la: () => { let s = ''; for (let i = -16; i < 14; i++) s += `<path d="M${i * 34} 200L${i * 34 + 90} 0M-320 ${i * 26 + 60}L320 ${i * 26 - 20}"/>`; return `<g opacity=".28">${s}</g><g stroke-width="5"><path d="M110 150L236 58M218 58h19v19M110 150l104 -13M200 126l15 11l-12 13"/></g>`; },
     ps: () => { const c = (m, w, h) => `<path d="M0 170${Array.from({ length: 41 }, (_, i) => `L${i * 8} ${(170 - h * Math.exp(-(((i * 8 - m) / w) ** 2))).toFixed(1)}`).join('')}"/>`; return `<g opacity=".4">${c(105, 70, 60)}${c(150, 58, 84)}${c(235, 40, 105)}</g><g stroke-width="5">${c(195, 48, 130)}</g>`; },
     ml: () => { const L = [[60, [50, 100, 150]], [160, [44, 81, 119, 156]], [260, [75, 125]]]; let s = '', d = ''; L.forEach(([x, ys], i) => ys.forEach(y => { d += `<circle cx="${x}" cy="${y}" r="11"/>`; if (L[i + 1]) L[i + 1][1].forEach(z => { s += `<path d="M${x + 11} ${y}L${L[i + 1][0] - 11} ${z}"/>`; }); })); return `<g opacity=".4">${s}</g><g stroke-width="5">${d}</g>`; },
   };
+  ART.db = () => { const cyl = (x, y, k) => `<path d="M${x} ${y}v${k}a42 13 0 0 0 84 0v${-k}"/><ellipse cx="${x + 42}" cy="${y}" rx="42" ry="13"/>`; let g = ''; for (let i = 1; i < 5; i++) g += `<path d="M44 ${56 + i * 24}h112"/>`; return `<g opacity=".5">${g}<path d="M82 56v120M120 56v120"/><rect x="44" y="56" width="112" height="120" rx="5"/><path d="M156 104h34M156 128h34"/></g><g stroke-width="5">${cyl(192, 60, 38)}<path d="M192 98v38a42 13 0 0 0 84 0v-38"/><path d="M192 136v30a42 13 0 0 0 84 0v-30"/></g>`; };
   const art = b => `<svg class="art" viewBox="0 0 320 200" preserveAspectRatio="${b === 'ps' ? 'none' : 'xMaxYMid meet'}" aria-hidden="true">${ART[b]()}</svg>`;
 
   /* ---------- home ---------- */
@@ -242,7 +249,7 @@
   /* One dot per question, 20 to a column, in study order. Answered questions are bright. */
   function dots() {
     const d = {}; ALL.forEach((q, i) => { const k = q.b + (P.done[q.id] ? ' on' : ''); d[k] = (d[k] || '') + `M${Math.floor(i / 20) * 14 + 7} ${i % 20 * 14 + 7}h0`; });
-    return `<figure class="dots${first ? ' wave' : ''}"><svg viewBox="0 0 588 280" aria-hidden="true">${Object.keys(d).map(k => `<path class="${k}" d="${d[k]}"/>`).join('')}</svg><figcaption>Every dot is a question. It lights up when you answer it.</figcaption></figure>`;
+    return `<figure class="dots${first ? ' wave' : ''}"><svg viewBox="0 0 ${Math.ceil(ALL.length / 20) * 14} 280" aria-hidden="true">${Object.keys(d).map(k => `<path class="${k}" d="${d[k]}"/>`).join('')}</svg><figcaption>Every dot is a question. It lights up when you answer it.</figcaption></figure>`;
   }
   function home() {
     // On phones only one subject starts open: the one used last.
@@ -299,7 +306,7 @@
       : Object.keys(BOOKS).filter(b => mine(b).length).map(b => `<h3>${BOOKS[b].name}</h3>${rows(b)}`).join('')}</div>`;
     const groups = []; for (const q of hits.slice(0, shown)) { const g = groups[groups.length - 1]; const k = topic ? LEVELS[q.lv] : q.topic; g && g.k === k ? g.qs.push(q) : groups.push({ k, qs: [q] }); }
     const row = q => `<a class="row" href="#/q/${q.id}" aria-label="Question ${q.no}, ${LEVELS[q.lv]}, ${describe(q.id)}. ${esc(q.x.slice(0, 160))}">
-        <span class="bub ${cls(q.id)}">${q.no}</span><span class="peek" data-id="${q.id}" style="--u:min(.029rem, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>
+        <span class="bub ${cls(q.id)}">${q.no}</span>${q.text ? `<span class="peek txt" data-id="${q.id}">${rich(q.text.replace(/^\|.*\n?/gm, ''))}</span>` : `<span class="peek" data-id="${q.id}" style="--u:min(.029rem, 100cqw / ${q.s[0]})">${crop(q, q.s[0], Math.min(q.s[1], 260), 0, true)}</span>`}
         <span class="kind"><span class="tag2">${q.t}</span>${topic ? '' : `<span class="tag2">${LEVELS[q.lv]}</span>`}${P.done[q.id] ? `<span class="did ${P.done[q.id].s}">${{ c: 'Correct', w: 'Incorrect', r: 'Viewed' }[P.done[q.id].s]}</span>` : ''}</span></a>`;
     const next = topic && topicsOf(f.b)[topic.i + 1], ids = hits.map(q => q.id), todo = nextIn(ids), d = doneIn(ids);
     const wide = matches({ ...f, l: '' }).filter(inTopic); document.querySelectorAll('[data-lv]').forEach(e => { e.textContent = +e.dataset.lv ? wide.filter(q => q.lv + 1 === +e.dataset.lv).length : wide.length; });
@@ -316,7 +323,7 @@
   /* Question previews: on narrow screens, re-wrap the text once a preview comes into view. */
   function watch() {
     peeks?.disconnect();
-    peeks = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; peeks.unobserve(e.target); const q = BY_ID[e.target.dataset.id], h = Math.min(q.s[1], 260); reflow($('.crop', e.target), q, 0, q.s[0], h).then(() => e.target.classList.toggle('long', e.target.scrollHeight > e.target.clientHeight + 4 || q.s[1] > h)); }), { rootMargin: '300px' });
+    peeks = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; peeks.unobserve(e.target); const q = BY_ID[e.target.dataset.id]; if (q.text) return e.target.classList.toggle('long', e.target.scrollHeight > e.target.clientHeight + 4); const h = Math.min(q.s[1], 260); reflow($('.crop', e.target), q, 0, q.s[0], h).then(() => e.target.classList.toggle('long', e.target.scrollHeight > e.target.clientHeight + 4 || q.s[1] > h)); }), { rootMargin: '300px' });
     document.querySelectorAll('.peek').forEach(e => peeks.observe(e));
   }
 
@@ -370,7 +377,7 @@
     const fwd = !last ? [qhref(set[n], test), 'Next question'] : review ? ['#/test/result/' + test, 'Back to result'] : after ? ['#/q/' + (nextIn(after.ids) || after.ids[0]), 'Next topic'] : ['#/', 'Back to Home'];
     $('#qmain').innerHTML = `<article class="sheet-q">
       <header class="qhead"><p class="where">${esc(q.topic.title)}<span> / ${esc(q.part)}</span></p><h1>Question ${n} <span>of ${set.length}</span></h1>${tags(q)}<div class="tools"><a class="mark" href="${pdf(q.b, q.pg)}" target="_blank" rel="noopener" aria-label="See question ${q.n} in the PDF, page ${q.pg}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg><span>PDF page ${q.pg}</span></a>${markBtn('flag', !!P.flag[q.id], 'Bookmarked', 'Bookmark')}</div></header>
-      <div class="qbody">${questionBody(q, draft, !!d)}${note}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol)}</ol></section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
+      <div class="qbody">${questionBody(q, draft, !!d)}${note}${!d ? '' : sol ? `<section class="sol"><h2>Solution</h2><ol>${steps(sol, q)}</ol></section>` : '<p class="nosol">There is no written solution for this question yet.</p>'}
         ${all ? `<section class="done-all"><h2>Topic complete</h2><p>You got ${tally(set.map(x => BY_ID[x])).c} of ${set.length} right in ${esc(q.topic.title)}.</p></section>` : ''}</div>
       <div class="qfoot"><div>${i ? step(-1, `href="${qhref(set[i - 1], test)}"`, 'Previous question') : step(-1, 'disabled', 'Previous question')}${d ? '' : step(1, `href="${fwd[0]}"`, last ? fwd[1] : 'Next question')}<span class="gap"></span>
         ${d ? '<button class="btn" data-act="retry">Try again</button>' : `<button class="btn${q.bad ? ' main' : ''}" data-act="show">Show answer</button>`}
@@ -533,7 +540,7 @@
       await Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(r => setTimeout(r, 20000))]);
     if (!ready) { msg.textContent = 'This browser cannot save the site. Try Chrome, Edge or Safari, outside a private window.'; btn.disabled = false; return; }
     let n = 0, failed = 0; const box = await caches.open('gda-questions'), have = new Set((await box.keys()).map(r => new URL(r.url).pathname));
-    const todo = ALL.map(q => new URL(pic(q), location.href.split('#')[0])).filter(u => !have.has(u.pathname)), total = todo.length;
+    const todo = ALL.filter(q => !q.text).map(q => new URL(pic(q), location.href.split('#')[0])).filter(u => !have.has(u.pathname)), total = todo.length;
     const worker = async () => { while (todo.length) { const u = todo.pop(); try { const res = await fetch(u); if (!res.ok) throw 0; if (!navigator.serviceWorker.controller) await box.put(u, res); } catch { failed++; } n++; if (n % 20 === 0) msg.textContent = `Saving question ${n} of ${total}`; } };
     await Promise.all(Array.from({ length: 6 }, worker));
     if (!msg.isConnected) return; btn.disabled = false;
