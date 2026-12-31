@@ -54,6 +54,4 @@ python -m http.server
 
 ## Credits
 
-Made by Anmol Kansal: [YouTube](https://youtube.com/@AnmolKansal-w6x), [LinkedIn](https://linkedin.com/in/anmolkansal2005).
-
 The questions in Linear Algebra, Probability & Statistics and Machine Learning were collected and compiled from various sources. No ownership of the original content is claimed. 89 Databases & Warehousing questions are from past GATE papers, taken from the GATE Overflow collection, and show the exam and the year. The other 195 were written for this workbook.
